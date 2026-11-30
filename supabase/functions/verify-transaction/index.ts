@@ -6,6 +6,8 @@
 //   -> 200 {"found": false}
 //   -> 200 {"found": true, "provider": "bkash", "amount": 500, "currency": "BDT", "amount_matches": true}
 //   -> 200 {..., "used": true, "used_for": "SHOP-1001"}   the payment already paid that order: never credit it again
+//   -> 200 {..., "claimed": true}   claimed on PayTrace's Telegram group or put in a payout: do not credit it on a site
+//   -> 200 {..., "paid_at": "2026-11-28T16:51:00Z"}   when the money arrived (migration 129)
 //
 // Read-only: it never changes anything. It returns the provider and amount of a found transaction (the owner chose
 // this, so a submitted ID can be checked against the amount the customer claims) and nothing else: no phone numbers,
@@ -77,5 +79,13 @@ Deno.serve(async (req) => {
   // Already credited to an order (migration 054): the caller must not credit it again. used_for is the website's own
   // order reference (what it sent as order_id), so it can tell its own order from somebody else's.
   if (data.used === true) { out.used = true; out.used_for = String(data.used_for ?? "order").slice(0, 100); }
+  // Migration 129: already claimed on Telegram or in a payout, and when the money arrived, so a caller can refuse a
+  // payment that is someone else's or older than the request. A failed lookup leaves both out (never blocks the answer).
+  const { data: extra, error: extraError } = await db.rpc("verify_extras", { p_trx: trx, p_provider: data.provider ?? provider ?? null });
+  if (extraError) console.error("verify_extras failed", extraError.code);
+  else if (extra && typeof extra === "object") {
+    if (extra.claimed === true) out.claimed = true;
+    if (typeof extra.paid_at === "string") out.paid_at = new Date(extra.paid_at).toISOString();
+  }
   return json(out);
 });

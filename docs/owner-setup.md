@@ -890,3 +890,16 @@ tell Claude, and it puts the one-line fix back.
 Your 777bajii operator can no longer approve a cash-out charge, or a withdrawal whose charge PayTrace has not confirmed,
 from the site's own admin page: the site now refuses and says to ask the admin. Your own admin login, which the Admin Hub
 uses, works as before, and the operator can still reject anything and approve deposits.
+
+A deposit a player types on 777bajii's own deposit form (under your agent number shown there) is now approved by itself,
+usually within a minute or two, once PayTrace has received that TrxID with exactly that amount and no other request uses it.
+Everything else stays Pending for you or your operator, as before.
+
+A payment that PayTrace has already given to someone (posted on the Telegram group and matched, or put in a payout) is no
+longer approved on 777bajii by itself, and neither is a payment that arrived more than an hour before the player's request:
+both stay Pending for you, and Admin Hub shows the first one as "used twice". This is what happened with 76E99T7X (Tk 999):
+it was paid out to a Telegram person and also used as a cash-out charge by a player.
+
+Your 777bajii operator can no longer approve a deposit that a player typed on the site's own deposit form. Real ones are
+approved by themselves within a minute or two once PayTrace has the money; anything PayTrace has not received stays
+Pending for you (the admin login).
