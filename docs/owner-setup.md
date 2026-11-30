@@ -890,3 +890,7 @@ tell Claude, and it puts the one-line fix back.
 Your 777bajii operator can no longer approve a cash-out charge, or a withdrawal whose charge PayTrace has not confirmed,
 from the site's own admin page: the site now refuses and says to ask the admin. Your own admin login, which the Admin Hub
 uses, works as before, and the operator can still reject anything and approve deposits.
+
+A deposit a player types on 777bajii's own deposit form (under your agent number shown there) is now approved by itself,
+usually within a minute or two, once PayTrace has received that TrxID with exactly that amount and no other request uses it.
+Everything else stays Pending for you or your operator, as before.
