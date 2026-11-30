@@ -899,3 +899,7 @@ A payment that PayTrace has already given to someone (posted on the Telegram gro
 longer approved on 777bajii by itself, and neither is a payment that arrived more than an hour before the player's request:
 both stay Pending for you, and Admin Hub shows the first one as "used twice". This is what happened with 76E99T7X (Tk 999):
 it was paid out to a Telegram person and also used as a cash-out charge by a player.
+
+Your 777bajii operator can no longer approve a deposit that a player typed on the site's own deposit form. Real ones are
+approved by themselves within a minute or two once PayTrace has the money; anything PayTrace has not received stays
+Pending for you (the admin login).
