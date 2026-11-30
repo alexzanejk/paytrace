@@ -894,3 +894,8 @@ uses, works as before, and the operator can still reject anything and approve de
 A deposit a player types on 777bajii's own deposit form (under your agent number shown there) is now approved by itself,
 usually within a minute or two, once PayTrace has received that TrxID with exactly that amount and no other request uses it.
 Everything else stays Pending for you or your operator, as before.
+
+A payment that PayTrace has already given to someone (posted on the Telegram group and matched, or put in a payout) is no
+longer approved on 777bajii by itself, and neither is a payment that arrived more than an hour before the player's request:
+both stay Pending for you, and Admin Hub shows the first one as "used twice". This is what happened with 76E99T7X (Tk 999):
+it was paid out to a Telegram person and also used as a cash-out charge by a player.
