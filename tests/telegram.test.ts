@@ -73,20 +73,20 @@ check("dm rows by id", dmById([{ tg_user_id: 5, dm_since: "x", dm_blocked_at: nu
 const inv = inviteText("boss12339_bot");
 check("invitation names the bot once per language and says Start", inv.split("@boss12339_bot").length === 3 && inv.includes("Start") && inv.includes("নম্বরসহ"));
 check("invitation without a bot name still reads", inviteText(null).includes("our bot") && !inviteText("@x").includes("@@"));
-check("welcome: the first private message explains, later ones point to the group", welcomeText(true).includes("private message") && welcomeText(false).includes("group") && !/\d{5,}/.test(welcomeText(true) + welcomeText(false)));
+check("welcome: the first private message explains, later ones point to the group", welcomeText(true).includes("ব্যক্তিগতভাবে") && welcomeText(false).includes("গ্রুপে") && !/\d{5,}/.test(welcomeText(true) + welcomeText(false)));
 
 // copies of private notices to the owner (migration 121)
 check("owner: not paired", ownerState(null) === "unset" && ownerState({ owner_chat_id: null, owner_copy: true }) === "unset");
 check("owner: paired and on / off", ownerState({ owner_chat_id: 5, owner_copy: true }) === "on" && ownerState({ owner_chat_id: 5, owner_copy: null }) === "on" && ownerState({ owner_chat_id: 5, owner_copy: false }) === "off");
 check("owner command keeps only the six digits", ownerCommand("482913") === "/owner 482913" && ownerCommand(" 48-29-13x ") === "/owner 482913");
 check("owner words for every state", (["unset", "on", "off"] as const).every((k) => OWNER_WORDS[k].length > 10));
-check("bot answers to /owner never carry a code", !/\d{4,}/.test(ownerClaimText("claimed") + ownerClaimText("wrong") + ownerClaimText("expired") + ownerClaimText("no_code")) && ownerClaimText("expired").includes("expired") && ownerClaimText("claimed").includes("copy"));
+check("bot answers to /owner never carry a code", !/\d{4,}/.test(ownerClaimText("claimed") + ownerClaimText("wrong") + ownerClaimText("expired") + ownerClaimText("no_code")) && ownerClaimText("expired").includes("মেয়াদ শেষ") && ownerClaimText("claimed").includes("কপি"));
 // ---- migration 124: the thumbs-down and the warning on a conflicting post (owner 2026-11-21: "name them") ----
 const warn1 = conflictWarnText({ trx: "76CQOWIY", firstWho: "@Oli44443", swapped: false });
-check("conflict warning names the first poster, carries the TrxID, asks to delete, in Bangla and English", warn1.includes("@Oli44443") && warn1.includes("76CQOWIY") && warn1.includes("delete this post") && warn1.includes("মুছে ফেলুন") && warn1.startsWith("👎"));
+check("conflict warning names the first poster, carries the TrxID, asks to delete, in Bangla only", warn1.includes("@Oli44443") && warn1.includes("76CQOWIY") && !warn1.includes("delete this post") && warn1.includes("মুছে ফেলুন") && warn1.startsWith("👎"));
 const warn2 = conflictWarnText({ trx: "76cqowiy", firstWho: " Bob\u0007 Smith ", swapped: true });
-check("swapped warning says the transaction was confirmed for the other person; the name is cleaned, the TrxID upper-cased", warn2.includes("confirmed as Bob Smith's") && warn2.includes("76CQOWIY") && !/\u0007/.test(warn2));
-check("warning with nobody known says 'someone else'", conflictWarnText({ trx: "X", firstWho: null, swapped: false }).includes("someone else"));
+check("swapped warning says the transaction was confirmed for the other person; the name is cleaned, the TrxID upper-cased", warn2.includes("Bob Smith-এর লেনদেন বলে নিশ্চিত") && warn2.includes("76CQOWIY") && !/\u0007/.test(warn2));
+check("warning with nobody known says 'someone else'", conflictWarnText({ trx: "X", firstWho: null, swapped: false }).includes("অন্য একজন"));
 check("reaction mark: 👍 on a reacted match, 👎 on a reacted conflict (with the warning in words), pending shows the thumb to come, nothing otherwise",
   reactionMark({ reacted: true })?.emoji === "👍"
   && reactionMark({ reacted: true, react_kind: "down", warned: true })?.emoji === "👎" && /naming the person/.test(reactionMark({ reacted: true, react_kind: "down", warned: true })!.title)

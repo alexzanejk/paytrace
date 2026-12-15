@@ -13,7 +13,7 @@
 import { handleOperatorMessage, sendOperatorRequest, OperatorRetryError, type OperatorEnvelope, type OperatorConfig } from "./operatorHandler.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { corsHeaders } from "./cors.ts";
-import { conflictWarnText, ownerClaimText, replyFor, welcomeText, type ClaimStatus, type ReplyMode } from "./wording.ts";
+import { banglaNotice, conflictWarnText, ownerClaimText, replyFor, welcomeText, type ClaimStatus, type ReplyMode } from "./wording.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -60,6 +60,7 @@ async function isAdmin(req: Request): Promise<boolean> {
 // ---------- Telegram API ----------
 async function tg(method: string, body: Record<string, unknown>): Promise<{ ok: boolean; result?: unknown; description?: string }> {
   if (!BOT_TOKEN) return { ok: false, description: "no bot token" };
+  if (method === "sendMessage" && typeof body.text === "string") body = {...body, text: banglaNotice(body.text)};
   try {
     const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000),

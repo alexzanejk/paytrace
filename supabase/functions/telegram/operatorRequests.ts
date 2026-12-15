@@ -16,7 +16,7 @@ export function activeMember(value:unknown):boolean {
   const v=value as {status?:string;is_member?:boolean}|null;
   return !!v && (['creator','administrator','member'].includes(v.status??'') || (v.status==='restricted' && v.is_member===true));
 }
-const help='একটি স্পষ্ট অনুরোধে UID এবং পরিমাণ/রেফারেন্স দিন। Example: add 1000 taka to UID t123456789 reason correction; check withdrawal UID t123456789; approve withdrawal UID t123456789 ref WD123.';
+const help='একটি স্পষ্ট অনুরোধে ইউআইডি এবং পরিমাণ/রেফারেন্স দিন। উদাহরণ: UID t123456789 ১০০০ টাকা যোগ করুন; UID t123456789 লক করুন।';
 export function parseOperatorRequest(raw:string):OperatorRequest|null {
   const text=raw.replace(/[০-৯]/g,c=>String('০১২৩৪৫৬৭৮৯'.indexOf(c))).trim();
   if(!text || text.length>1000) return null;
@@ -72,7 +72,8 @@ export function parseOperatorRequest(raw:string):OperatorRequest|null {
     action.amount_minor=deduct?-minor:minor;
   }
   if(['approve','reject','deposit_check'].includes(kind) && !reference) return clarify();
-  if(['lock','partial','reject'].includes(kind) && !reason) return {...clarify(),message:'UID, reference (for rejection), and reason/কারণ লিখুন। Example: lock UID t123456789 reason account review.'};
+  if(['lock','partial'].includes(kind) && !reason) action.reason='অস্বাভাবিক গেম কার্যকলাপ শনাক্ত হয়েছে';
+  if(kind==='reject' && !reason) return {...clarify(),message:'প্রত্যাখ্যানের জন্য ইউআইডি, লেনদেনের রেফারেন্স এবং কারণ লিখুন।'};
   if(hits.length) {
     // Accept only complete imperative sentences, never substrings, questions or descriptions of previous actions.
     let sentence=command;
@@ -103,20 +104,44 @@ export function parseOperatorRequest(raw:string):OperatorRequest|null {
 }
 export function formatOperatorResult(r:Record<string,unknown>):string {
   const code=String(r.code??'unavailable');
-  const errors:Record<string,string>={disabled:'Operator actions are disabled.',forbidden:'max709 does not have permission for this action.',not_found:'No exact matching account or request found. Check UID/reference.',ambiguous:'More than one account/request matches. Send the full UID or transaction UUID.',invalid:'The request is incomplete or invalid. Send one clear action.',expired:'This request is too old. Send a fresh request.',conflict:'This message ID was already used for a different request.',unverified:'Payment is not verified. No approval or credit was made.',not_pending:'That request is no longer pending; no change made.',failed:'The existing panel action refused or failed. No change from this request was committed.',unavailable:'Could not confirm the result. Retry the SAME message by replying “retry” to it; do not send a new adjustment.',rate_limited:'Too many requests; please wait a minute.'};
+  const errors:Record<string,string>={
+    disabled:'অপারেটরের কাজগুলো এখন বন্ধ আছে।',
+    forbidden:'নির্ধারিত অপারেটরের এই কাজের অনুমতি নেই।',
+    not_found:'মিলে যায় এমন অ্যাকাউন্ট বা অনুরোধ পাওয়া যায়নি। ইউআইডি ও রেফারেন্স যাচাই করুন।',
+    ambiguous:'একাধিক অ্যাকাউন্ট বা অনুরোধ মিলেছে। পুরো ইউআইডি অথবা লেনদেনের আইডি দিন।',
+    invalid:'অনুরোধটি অসম্পূর্ণ বা সঠিক নয়। একটি স্পষ্ট অনুরোধ লিখুন।',
+    expired:'অনুরোধটি পুরোনো হয়ে গেছে। নতুন করে অনুরোধ পাঠান।',
+    conflict:'এই মেসেজটি আগে অন্য একটি অনুরোধের জন্য ব্যবহার হয়েছে।',
+    unverified:'পেমেন্ট যাচাই হয়নি। কোনো অনুমোদন দেওয়া বা টাকা যোগ করা হয়নি।',
+    not_pending:'অনুরোধটি আর অপেক্ষমাণ নেই। কোনো পরিবর্তন করা হয়নি।',
+    failed:'প্যানেলের নিয়মে কাজটি অনুমোদিত হয়নি অথবা ব্যর্থ হয়েছে। এই অনুরোধ থেকে কোনো পরিবর্তন সংরক্ষিত হয়নি।',
+    unavailable:'কাজের ফল নিশ্চিত করা যায়নি। আপনার মূল মেসেজটির উত্তরে “আবার” লিখুন; একই সমন্বয়ের জন্য নতুন মেসেজ পাঠাবেন না।',
+    rate_limited:'একসঙ্গে অনেক অনুরোধ এসেছে। এক মিনিট অপেক্ষা করুন।',
+  };
   if(code!=='ok') return errors[code]??errors.unavailable;
-  const money=(n:unknown)=>n!==null&&n!==undefined&&Number.isFinite(Number(n))?'৳'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'unavailable';
-  const uid=r.uid?`UID ${r.uid}\n`:'';
+  const money=(n:unknown)=>n!==null&&n!==undefined&&Number.isFinite(Number(n))?'৳'+Number(n).toLocaleString('bn-BD',{minimumFractionDigits:2,maximumFractionDigits:2}):'তথ্য পাওয়া যায়নি';
+  const states:Record<string,string>={active:'সক্রিয়',limited:'সীমাবদ্ধ',partial:'আংশিক সীমাবদ্ধ',pending:'অপেক্ষমাণ',completed:'সম্পন্ন',paid:'পেমেন্ট নিশ্চিত',rejected:'প্রত্যাখ্যাত',review:'পর্যালোচনাধীন',expired:'মেয়াদ শেষ',cancelled:'বাতিল'};
+  const status=(v:unknown)=>states[String(v)]??'অবস্থা জানা যায়নি';
+  const types:Record<string,string>={deposit:'জমা',withdraw:'উত্তোলন',withdraw_charge:'ক্যাশ-আউট চার্জ'};
+  const verification:Record<string,string>={
+    'unavailable':'যাচাইয়ের তথ্য পাওয়া যায়নি',
+    'not found':'পেমেন্ট পাওয়া যায়নি',
+    'not verified / unavailable':'যাচাই হয়নি অথবা যাচাইয়ের তথ্য পাওয়া যায়নি',
+    'verified; already credited':'যাচাই হয়েছে; টাকা আগেই যোগ হয়েছে',
+    'verified; already used/claimed — staff review required':'যাচাই হয়েছে; পেমেন্টটি আগেই ব্যবহার বা দাবি করা হয়েছে—স্টাফের পর্যালোচনা প্রয়োজন',
+    'verified; not credited — use the existing payment processing path':'যাচাই হয়েছে; টাকা এখনো যোগ হয়নি—বর্তমান পেমেন্ট প্রসেসিং ব্যবস্থা ব্যবহার করুন',
+  };
+  const uid=r.uid?`ইউআইডি ${r.uid}\n`:'';
   let text='';
   switch(r.kind) {
-    case 'adjust':text=`Manual adjustment ${money(r.delta)} completed. Balance: ${money(r.balance)}. This is an operator adjustment, not deposit verification.`;break;
-    case 'account':text=`Balance: ${money(r.balance)}\nStatus: ${r.status??'active'}`;break;
-    case 'lock':case 'partial':case 'unlock':text=`Account status: ${r.status}.`;break;
-    case 'reset_pin':text='Withdrawal PIN reset. The user must set a new PIN on their next withdrawal.';break;
-    case 'approve':text='Request marked completed using the panel action. This does not itself confirm an external payout.';break;
-    case 'reject':text='Request rejected using the panel action (including its existing refund behavior).';break;
-    case 'deposit_check':text=`Site deposit status: ${r.status??'not found'}. PayTrace: ${r.verification??'not checked'}. No manual credit was added.`;break;
-    default:{const rows=Array.isArray(r.rows)?r.rows as Record<string,unknown>[]:[];text=rows.length?rows.map(x=>`${x.id}\n${x.type??x.game_id??''} ${x.status??''} ${money(x.amount??x.bet_amount)}${x.payout!==undefined?' / payout '+money(x.payout):''}`).join('\n'): 'No matching records.';}
+    case 'adjust':text=`ম্যানুয়াল সমন্বয় ${money(r.delta)} সম্পন্ন হয়েছে। ${r.duplicate?'সেই সমন্বয়ের পর সংরক্ষিত ব্যালেন্স':'নতুন ব্যালেন্স'}: ${money(r.balance)}। এটি অপারেটরের সমন্বয়, ডিপোজিট যাচাই নয়।`;break;
+    case 'account':text=`ব্যালেন্স: ${money(r.balance)}\nঅ্যাকাউন্টের অবস্থা: ${status(r.status??'active')}`;break;
+    case 'lock':case 'partial':case 'unlock':text=`অ্যাকাউন্টের অবস্থা: ${status(r.status)}।`;break;
+    case 'reset_pin':text='উত্তোলনের পিন রিসেট হয়েছে। পরবর্তী উত্তোলনের সময় ব্যবহারকারীকে নতুন পিন সেট করতে হবে।';break;
+    case 'approve':text='প্যানেলের মাধ্যমে অনুরোধটি সম্পন্ন হিসেবে চিহ্নিত হয়েছে। এটি দিয়ে বাইরে টাকা পাঠানো হয়েছে বলে নিশ্চিত করা হচ্ছে না।';break;
+    case 'reject':text='প্যানেলের মাধ্যমে অনুরোধটি প্রত্যাখ্যান করা হয়েছে; প্রযোজ্য হলে বর্তমান নিয়মে টাকা ফেরত দেওয়া হয়েছে।';break;
+    case 'deposit_check':text=`সাইটে ডিপোজিটের অবস্থা: ${status(r.status)}। পেট্রেস: ${verification[String(r.verification)]??'যাচাইয়ের তথ্য পাওয়া যায়নি'}। ম্যানুয়ালি কোনো টাকা যোগ করা হয়নি।`;break;
+    default:{const rows=Array.isArray(r.rows)?r.rows as Record<string,unknown>[]:[];text=rows.length?rows.map(x=>`${x.id}\n${types[String(x.type)]??x.game_id??'লেনদেন'}${x.status!==undefined?' '+status(x.status):''} ${money(x.amount??x.bet_amount)}${x.payout!==undefined?' / প্রাপ্ত অর্থ '+money(x.payout):''}`).join('\n'): 'মিলে যায় এমন কোনো রেকর্ড পাওয়া যায়নি।';}
   }
-  return `${r.duplicate?'Already processed — no repeated action.\n':''}${uid}${text}`.slice(0,3500);
+  return `${r.duplicate?'এটি আগেই সম্পন্ন হয়েছে—একই কাজ আবার করা হয়নি।\n':''}${uid}${text}`.slice(0,3500);
 }
