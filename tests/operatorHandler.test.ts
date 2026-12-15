@@ -53,3 +53,16 @@ for(const text of ['reject t123456789 ref WD-123 reason wrong','reject UID t1234
 }
 await assert.rejects(()=>handleOperatorMessage({...screenshot,message_id:130},{...deps,member:async()=>null,reply:async()=>false},now),/retry/i);
 assert.equal(await handleOperatorMessage(screenshot,{...deps,config:async()=>({enabled:false,group_chat_id:-123,endpoint:'',signing_secret:''})},now),true,'disabled operator requests must not become payment claims');
+const prior=calls.length;
+await handleOperatorMessage({...message,message_id:140,text:'WD-982302\n\nreject withdraw'},deps,now);
+assert.equal(calls.length,prior,'missing identity/reason never reject');
+assert.match(replies.at(-1)!,/ইউআইডি.*কারণ/);
+await handleOperatorMessage({...message,message_id:141,text:'lock koren',reply_to_message:{message_id:139,chat:{id:-123},text:'UID tce2eb273b'}},deps,now);
+assert.equal(calls.at(-1)?.action.kind,'lock');assert.equal(calls.at(-1)?.action.uid,'tce2eb273b');
+const locked=calls.length;
+await handleOperatorMessage({...message,message_id:142,text:'unlock',reply_to_message:{message_id:139,chat:{id:-999},text:'UID tce2eb273b'}},deps,now);
+assert.equal(calls.length,locked,'cross-group reply never supplies UID');
+await handleOperatorMessage({...message,message_id:143,text:'unlock koren',reply_to_message:{message_id:139,chat:{id:-123},text:'UID tce2eb273b'}},deps,now);
+assert.equal(calls.at(-1)?.action.kind,'unlock');
+await handleOperatorMessage({...message,message_id:144,text:'UID tce2eb273b lock 2569 taka'},deps,now);
+assert.equal(calls.at(-1)?.action.kind,'unlock','amount-bearing lock never silently becomes ordinary lock');
