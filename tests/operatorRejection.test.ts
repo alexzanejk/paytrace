@@ -12,6 +12,7 @@ assert.deepEqual(parseRejectionCommand('WD-982302\n\nreject withdraw'),{kind:'re
 assert.equal(parseRejectionCommand('WD-982302 rejct withdraw')?.kind,'reject');
 assert.equal(parseRejectionCommand('WD-982302 WD-123456 reject withdraw')?.kind,'clarify');
 assert.equal(resolveRejection(parseRejectionCommand('WD-982302 reject withdraw')!,'').kind,'clarify');
+assert.deepEqual(resolveRejection(parseRejectionCommand('WD-982302 reject withdraw কারণ ভুল অনুরোধ')!,''),{kind:'reject',reference:'wd-982302',reason:'ভুল অনুরোধ'});
 assert.equal(command.uid,'t123456789');
 const evidence='Ref: WD-201329\nAmount 500.00 Pending\nCharge ref#: 112233\nRef: WD-201329\nAmount 900.00';
 assert.deepEqual(resolveRejection(command,evidence),{kind:'reject',uid:'t123456789',reference:'wd-201329',reason:'ভুল অনুরোধ'});
