@@ -28,3 +28,28 @@ console.log('operator routing, membership, group-only, retry identity and legacy
 const delivery={...message,message_id:107};
 await assert.rejects(()=>handleOperatorMessage(delivery,{...deps,claim:async()=> 'busy'},now),/retry/i);
 await assert.rejects(()=>handleOperatorMessage(delivery,{...deps,claim:async()=> 'claimed',complete:async()=>{throw new Error('storage unavailable');}},now),/storage unavailable/);
+// A photo's OCR is not a payment claim and cannot dispatch until evidence is ready.
+const screenshot={...message,message_id:108,text:'রিজেট করেন',photo:[{file_id:'pic',width:100,height:100}]};
+const before=calls.length;
+assert.equal(await handleOperatorMessage(screenshot,{...deps,evidence:async()=>null},now),true);
+assert.equal(calls.length,before);
+await handleOperatorMessage(screenshot,{...deps,evidence:async()=> 'Ref: WD-201329'},now);
+assert.equal(calls.length,before,'missing UID/reason asks without executing');
+assert.match(replies.at(-1)!,/ইউআইডি.*কারণ/);
+const completeScreenshot={...screenshot,message_id:109,text:'UID tce2eb273b রিজেক্ট করে দেন কারণ ভুল অনুরোধ'};
+const evidDeps={...deps,evidence:async()=> 'Ref: WD-201329\nCharge ref#: 112233'};
+await handleOperatorMessage(completeScreenshot,evidDeps,now);
+assert.deepEqual(calls.at(-1)?.action,{kind:'reject',uid:'tce2eb273b',reference:'wd-201329',reason:'ভুল অনুরোধ'});
+await handleOperatorMessage(completeScreenshot,evidDeps,now);
+assert.equal(calls.length,before+1,'duplicate OCR completion keeps one request');
+await handleOperatorMessage({...completeScreenshot,message_id:110},{...evidDeps,member:async()=>({status:'left'})},now);
+assert.equal(calls.length,before+1,'membership removed while OCR runs blocks dispatch');
+await handleOperatorMessage({...completeScreenshot,message_id:111},evidDeps,now+301);
+assert.equal(calls.length,before+1,'old screenshots do not extend action validity');
+for(const text of ['reject t123456789 ref WD-123 reason wrong','reject UID t123456789 order WD-123 reason wrong']) {
+  const count=calls.length;
+  await handleOperatorMessage({...screenshot,message_id:120+count,text},{...deps,evidence:async()=> 'Ref: WD-999'},now);
+  assert.equal(calls.length,count,'legacy rejection grammar must validate screenshot conflict');
+}
+await assert.rejects(()=>handleOperatorMessage({...screenshot,message_id:130},{...deps,member:async()=>null,reply:async()=>false},now),/retry/i);
+assert.equal(await handleOperatorMessage(screenshot,{...deps,config:async()=>({enabled:false,group_chat_id:-123,endpoint:'',signing_secret:''})},now),true,'disabled operator requests must not become payment claims');

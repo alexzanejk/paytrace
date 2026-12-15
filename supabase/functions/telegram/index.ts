@@ -10,7 +10,11 @@
 //                       streams a claim's photo (the bot token stays here, never in the browser)
 //   the OCR worker      the SERVICE key as bearer: POST {"action":"ocr_next"}, {"action":"ocr_done"}, GET ?photo=<claim>
 // verify_jwt=false: each path checks its own caller.
-import { handleOperatorMessage, sendOperatorRequest, OperatorRetryError, type OperatorEnvelope, type OperatorConfig } from "./operatorHandler.ts";
+import { handleOperatorMessage, sendOperatorRequest, OperatorRetryError, type OperatorEnvelope, type OperatorConfig, type OperatorMessage } from "./operatorHandler.ts";
+import { imageSource, type ImageMessage } from "./operatorRejection.ts";
+import { formatOperatorResult } from "./operatorRequests.ts";
+import { pollOcr, completeOcr } from "./operatorOcr.ts";
+declare const EdgeRuntime:{waitUntil:(promise:Promise<unknown>)=>void};
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { corsHeaders } from "./cors.ts";
 import { banglaNotice, conflictWarnText, ownerClaimText, replyFor, welcomeText, type ClaimStatus, type ReplyMode } from "./wording.ts";
@@ -255,7 +259,7 @@ interface TgUser { id: number; is_bot?: boolean; username?: string; first_name?:
 interface TgPhoto { file_id: string; file_unique_id: string; width: number; height: number; file_size?: number }
 interface TgMessage {
   message_id: number; date: number; media_group_id?: string;
-  sender_chat?: unknown; forward_origin?: unknown; forward_date?: unknown; reply_to_message?: {message_id:number};
+  sender_chat?: unknown; forward_origin?: unknown; forward_date?: unknown; reply_to_message?: TgMessage;
   chat: { id: number; title?: string; type?: string; username?: string };
   from?: TgUser; text?: string; caption?: string; photo?: TgPhoto[];
   document?: { file_id: string; file_unique_id: string; mime_type?: string };
@@ -331,13 +335,65 @@ const operatorDeps = {
       .eq("chat_id",request.chat_id).eq("message_id",request.message_id);
     if(error) throw new Error("operator result storage unavailable");
   },
+  async evidence(m:OperatorMessage):Promise<string|{text:string;image:true}|null> {
+    const source=imageSource({...m,reply_to_message:m.reply_to_message?.chat?m.reply_to_message as ImageMessage:undefined});
+    if(!source) return '';
+    const {data,error}=await db.rpc('tg_operator_image_enqueue',{p_message:m,p_file_id:source.file_id});
+    if(error) throw new Error('operator image queue unavailable');
+    if(data?.code==='ready') return {text:data.text??'',image:true};
+    if(!['pending','done'].includes(data?.code)) {
+      if(!await reply(m.chat.id,m.message_id,formatOperatorResult({code:data?.code??'unavailable'}))) throw new OperatorRetryError();
+    }
+    return null;
+  },
   drain:drainOperatorReplies,dispatch:sendOperatorRequest,reply,
 };
+
+async function drainOperatorImages():Promise<void> {
+  const {data,error}=await db.rpc('tg_operator_image_ready');
+  if(error) throw new Error('operator images unavailable');
+  for(const image of data??[]) {
+    const m=image.message as OperatorMessage;
+    try {
+      if(Date.now()/1000-m.date>300) {
+        // Expired OCR can only produce a stored explanation, never a newly dated financial action.
+        const request:OperatorEnvelope={chat_id:m.chat.id,message_id:m.message_id,sender_id:m.from!.id,sender_name:m.from!.username??'',sent_at:m.date,action:{kind:'clarify',message:formatOperatorResult({code:'expired'})}};
+        // A crash after dispatch may already have created a job with a different action. Preserve it.
+        const previous=await operatorDeps.previous(m.chat.id,m.message_id);
+        if(previous) {
+          const claimed=await operatorDeps.claim(previous,false);
+          if(claimed==='busy') throw new OperatorRetryError();
+          if(claimed==='claimed') await operatorDeps.complete(previous,previous.action.kind==='clarify'?previous.action.message!:formatOperatorResult({code:'unavailable'}));
+          if(!['claimed','done'].includes(claimed)) throw new OperatorRetryError();
+        }else{
+          const claimed=await operatorDeps.claim(request,false);
+          if(claimed==='busy') throw new OperatorRetryError();
+          if(claimed==='claimed') await operatorDeps.complete(request,request.action.message!);
+          if(!['claimed','done'].includes(claimed)) throw new OperatorRetryError();
+        }
+        await operatorDeps.drain();
+      }else{
+        // Re-check group membership and live configuration after the worker's asynchronous OCR.
+        await handleOperatorMessage(m,{...operatorDeps,evidence:async()=>({text:image.ocr_text??'',image:true})});
+      }
+      const {error:doneError}=await db.from('telegram_operator_images').update({done:true}).eq('id',image.id);
+      if(doneError) throw new Error('operator image completion unavailable');
+    }catch{
+      // The leased row becomes available again on a later worker poll. Same message identity throughout.
+      console.error('operator image delivery deferred');
+    }
+  }
+}
+
+function scheduleOperatorWork():void {
+  EdgeRuntime.waitUntil((async()=>{await drainOperatorImages();await drainOperatorReplies();})().catch(()=>{console.error('operator background delivery deferred');}));
+}
 
 // ---------- the photo, for the worker and for the dashboard ----------
 async function photo(claimId: string): Promise<Response> {
   if (!/^[0-9a-f-]{36}$/i.test(claimId)) return json({ success: false, message: "bad claim" }, 400);
-  const { data: c } = await db.from("telegram_claims").select("file_id").eq("id", claimId).maybeSingle();
+  const { data: claim } = await db.from("telegram_claims").select("file_id").eq("id", claimId).maybeSingle();
+  const c=claim??(await db.from('telegram_operator_images').select('file_id').eq('id',claimId).maybeSingle()).data;
   if (!c?.file_id) return json({ success: false, message: "no photo" }, 404);
   const f = await tg("getFile", { file_id: c.file_id });
   const path = (f.result as { file_path?: string } | undefined)?.file_path;
@@ -374,17 +430,27 @@ async function status(): Promise<Response> {
 
 // ---------- the OCR worker ----------
 async function ocrNext(limit: unknown): Promise<Response> {
-  const { data, error } = await db.rpc("tg_ocr_next", { p_limit: Math.max(1, Math.min(20, Number(limit) || 5)) });
-  if (error) return json({ success: false, message: "could not read the queue" }, 500);
-  return json({ success: true, claims: data ?? [] });
+  const count=Math.max(1, Math.min(20, Number(limit) || 5));
+  const claims=await pollOcr({
+    async imageNext(){const {data,error}=await db.rpc('tg_operator_image_next',{p_limit:1}).abortSignal(AbortSignal.timeout(3000));if(error)throw error;return data??[];},
+    async legacyNext(n){const {data,error}=await db.rpc('tg_ocr_next',{p_limit:n});if(error)throw error;return data??[];},
+    schedule:scheduleOperatorWork,
+  },count);
+  return json({success:true,claims});
 }
 
 async function ocrDone(body: Record<string, unknown>): Promise<Response> {
   const id = String(body.claim_id ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ success: false, message: "bad claim" }, 400);
   const text = typeof body.text === "string" ? body.text.slice(0, 4000) : "";
-  const { data, error } = await db.rpc("tg_ocr_done", { p_claim: id, p_text: text, p_ok: body.ok === true });
-  if (error) return json({ success: false, message: "could not save the read" }, 500);
+  const result=await completeOcr({
+    async isReceipt(claimId){const {data,error}=await db.from('telegram_claims').select('id').eq('id',claimId).maybeSingle();if(error)throw error;return !!data;},
+    async legacyDone(claimId,value,ok){const {data,error}=await db.rpc('tg_ocr_done',{p_claim:claimId,p_text:value,p_ok:ok});if(error)throw error;return data;},
+    async imageDone(claimId,value,ok){const {data,error}=await db.rpc('tg_operator_image_done',{p_id:claimId,p_text:value,p_ok:ok});if(error)throw error;return data===true;},
+    schedule:scheduleOperatorWork,
+  },id,text,body.ok===true);
+  if(result.operator) return json({success:true,claim:result.data});
+  const data=result.data;
   const b = { ...(data as Brief), kept: true } as Brief;
   await maybeReply(b);
   await drainReactions();

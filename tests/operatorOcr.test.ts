@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {pollOcr,completeOcr} from '../supabase/functions/telegram/operatorOcr.ts';
+let scheduled=0,legacyLimit=0,legacyDone=0,imageDone=0;
+const deps={imageNext:async()=>[{id:'image'}],legacyNext:async(n:number)=>{legacyLimit=n;return [{id:'receipt'}];},schedule:()=>{scheduled++;}};
+assert.deepEqual(await pollOcr(deps,5),[{id:'image'},{id:'receipt'}]);
+assert.equal(legacyLimit,4,'same maximum batch size with screenshots');
+assert.equal(scheduled,1);
+assert.deepEqual(await pollOcr({...deps,schedule:()=>{throw Error('background unavailable');}},5),[{id:'image'},{id:'receipt'}]);
+assert.deepEqual(await pollOcr({...deps,imageNext:async()=>{throw Error('queue unavailable');}},5),[{id:'receipt'}]);
+assert.deepEqual(await pollOcr({...deps,legacyNext:async()=>{throw Error('legacy unavailable');}},5),[{id:'image'}]);
+const doneDeps={isReceipt:async()=>true,legacyDone:async()=>{legacyDone++;return {status:'matched'};},imageDone:async()=>{imageDone++;return true;},schedule:()=>{scheduled++;}};
+assert.deepEqual(await completeOcr(doneDeps,'id','text',true),{operator:false,data:{status:'matched'}});
+assert.equal(imageDone,0,'receipt completion does not call the new queue at all');
+assert.equal(legacyDone,1);
+assert.deepEqual(await completeOcr({...doneDeps,isReceipt:async()=>false},'image','text',true),{operator:true,data:{status:'operator_request'}});
+assert.equal(legacyDone,1,'operator screenshots never call receipt matching');
+console.log('OCR queue failure isolation, receipt routing and bounded polling passed');
