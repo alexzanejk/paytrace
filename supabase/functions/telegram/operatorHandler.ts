@@ -1,9 +1,10 @@
 import {activeMember,eligibleMessage,formatOperatorResult,parseOperatorRequest,type StaffMessage} from './operatorRequests.ts';
 import {signRequest} from './operatorAuth.ts';
+import {parseRejectionCommand,resolveRejection,type ImageMessage} from './operatorRejection.ts';
 export class OperatorRetryError extends Error { constructor(){super('Retry operator delivery');} }
 export interface OperatorConfig { enabled:boolean;group_chat_id:number;endpoint:string;signing_secret:string }
 export interface OperatorEnvelope {chat_id:number;message_id:number;sender_id:number;sender_name:string;sent_at:number;action:NonNullable<ReturnType<typeof parseOperatorRequest>>}
-interface Message extends StaffMessage {reply_to_message?:{message_id:number}}
+export interface OperatorMessage extends StaffMessage {photo?:ImageMessage['photo'];document?:ImageMessage['document'];reply_to_message?:{message_id:number;chat?:{id:number};text?:string;caption?:string;photo?:ImageMessage['photo'];document?:ImageMessage['document'];forward_origin?:unknown;forward_date?:unknown;sender_chat?:unknown}}
 export interface OperatorDeps {
   config:()=>Promise<OperatorConfig|null>;
   member:(chat:number,user:number)=>Promise<unknown>;
@@ -13,18 +14,27 @@ export interface OperatorDeps {
   drain:()=>Promise<void>;
   dispatch:(request:OperatorEnvelope,config:OperatorConfig)=>Promise<Record<string,unknown>>;
   reply:(chat:number,message:number,text:string)=>Promise<unknown>;
+  // null means an isolated OCR job is queued; empty text means no usable evidence.
+  evidence?:(message:OperatorMessage)=>Promise<string|{text:string;image:true}|null>;
 }
-export async function handleOperatorMessage(m:Message,deps:OperatorDeps,now=Date.now()/1000):Promise<boolean> {
+export async function handleOperatorMessage(m:OperatorMessage,deps:OperatorDeps,now=Date.now()/1000):Promise<boolean> {
   const text=m.text??m.caption??'';
   const retry=/^(?:retry|আবার|আবার চেষ্টা করুন)$/iu.test(text.trim())&&!!m.reply_to_message;
-  const action=retry?null:parseOperatorRequest(text);
+  const rejection=retry?null:parseRejectionCommand(text);
+  let action=retry?null:rejection??parseOperatorRequest(text);
   if(!action&&!retry) return false;
   const cfg=await deps.config();
-  if(!cfg?.enabled || cfg.group_chat_id!==m.chat.id) return false;
+  if(!cfg || cfg.group_chat_id!==m.chat.id) return false;
+  if(!cfg.enabled) return true;
   // Recognition before legacy claim processing prevents support requests from claiming payment receipts.
   if(!eligibleMessage(m,cfg.group_chat_id,now)) return true;
   if(!activeMember(await deps.member(m.chat.id,m.from!.id))) {
-    await deps.reply(m.chat.id,m.message_id,'গ্রুপে আপনার বর্তমান সদস্যপদ যাচাই করা যায়নি। কোনো অপারেটর কাজের অনুরোধ পাঠানো হয়নি.');return true;
+    if(await deps.reply(m.chat.id,m.message_id,'গ্রুপে আপনার বর্তমান সদস্যপদ যাচাই করা যায়নি। কোনো অপারেটর কাজের অনুরোধ পাঠানো হয়নি।')===false) throw new OperatorRetryError();return true;
+  }
+  if(action?.kind==='reject') {
+    const evidence=deps.evidence?await deps.evidence(m):'';
+    if(evidence===null) return true;
+    action=resolveRejection(action,typeof evidence==='string'?evidence:evidence.text,typeof evidence!=='string');
   }
   let request:OperatorEnvelope;
   if(retry) {
