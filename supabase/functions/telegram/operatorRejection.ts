@@ -11,7 +11,14 @@ const normalize=(s:string)=>s.replace(/[০-৯]/g,c=>String('০১২৩৪৫
 const clarify=(message:string):OperatorRequest=>({kind:'clarify',message});
 const ambiguous=()=>clarify('ইউআইডি বা রেফারেন্সে একাধিক/ভিন্ন তথ্য আছে। একটি নির্দিষ্ট অনুরোধের স্ক্রিনশট, ইউআইডি ও প্রত্যাখ্যানের কারণ দিন। কোনো পরিবর্তন করা হয়নি।');
 const uidPattern=/(?:\buid\b|ইউআইডি)\s*[:=]?\s*([a-z0-9_-]{3,64})\b/giu;
-const refPattern=/\b(?:ref(?:erence)?|trx(?:id)?|tx(?:id)?)\s*[:=]?\s*([a-z0-9_-]{3,100})\b/giu;
+const refPattern=/\b(?:ref(?:erence)?|trx(?:id)?|tx(?:id)?|order(?:_id)?)\s*[:=]?\s*([a-z0-9_-]{3,100})\b/giu;
+// Explicit staff selection; order and wording match the existing transaction panel.
+const withdrawalReasons=[
+  'আপনি সম্পূর্ণ এজেন্ট ক্যাশআউট চার্জ পরিশোধ করেননি',
+  'আপনি ভুল ক্যাশআউট চার্জ পরিমাণ পরিশোধ করেছেন',
+  'সম্পূর্ণ ক্যাশআউট এজেন্ট চার্জ পরিশোধ করে আবার উইথড্র করুন',
+] as const;
+const reasonHelp=()=>clarify('উইথড্র প্রত্যাখ্যানের জন্য একটি কারণ নির্বাচন করুন: 1, 2 অথবা 3। উদাহরণ: WD-982302 reject withdraw 2। কোনো পরিবর্তন করা হয়নি।');
 
 /** Only the current staff message supplies the action and reason; OCR never supplies instructions. */
 export function parseRejectionCommand(raw:string):OperatorRequest|null {
@@ -20,15 +27,28 @@ export function parseRejectionCommand(raw:string):OperatorRequest|null {
   const text=normalize(raw).trim();
   const split=text.search(/\b(?:reason|because)\s*[:=]?\s|কারণ\s*[:=]?\s/u);
   let sentence=split<0?text:text.slice(0,split);
-  const reason=split<0?undefined:raw.slice(split).replace(/^(?:reason|because|কারণ)\s*[:=]?\s*/iu,'').trim().slice(0,180);
+  let reason=split<0?undefined:raw.slice(split).replace(/^(?:reason|because|কারণ)\s*[:=]?\s*/iu,'').trim().slice(0,180);
   const uids=[...sentence.matchAll(uidPattern)].map(m=>m[1]);
   const refs=[...sentence.matchAll(refPattern)].map(m=>m[1]);
   sentence=sentence.replace(uidPattern,' ').replace(refPattern,' ');
+  const bareUidPattern=/\bt[0-9a-f]{9}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu;
+  uids.push(...[...sentence.matchAll(bareUidPattern)].map(m=>m[0]));
+  sentence=sentence.replace(bareUidPattern,' ');
   const bareRefs=[...sentence.matchAll(/\bwd-\d{3,20}(?![\w-])/giu)];
   refs.push(...bareRefs.map(m=>m[0]));
   sentence=sentence.replace(/\bwd-\d{3,20}(?![\w-])/giu,' ').replace(/^@boss12339_bot\s+/,'').replace(/\s+/g,' ').trim();
+  const selection=sentence.match(/\s+([0-9]+(?:\s+[0-9]+)*)[.!]?$/u);
+  if(selection) sentence=sentence.slice(0,selection.index).trim();
   if(!/^(?:please )?(?:reject|rejct|decline|রিজেট|রিজেক্ট|প্রত্যাখ্যান)(?: (?:withdraw(?:al)?|transaction|deposit|request))?(?: (?:please|koren|korun|koro|kore den|kore din|করেন|করুন|করো|করে দেন|করে দিন))?[.!]?$/u.test(sentence)) return null;
   if(uids.length>1 || refs.length>1) return ambiguous();
+  const numericReason=reason!==undefined&&/^[0-9\s]+$/u.test(normalize(reason));
+  if(selection||numericReason) {
+    const selected=selection?.[1]??normalize(reason!);
+    if((selection&&reason!==undefined)||! /^[123]$/u.test(selected)) return reasonHelp();
+    // These presets describe withdrawals only; never apply them to a deposit command.
+    if(/\bdeposit\b/u.test(sentence)||(!/\bwithdraw(?:al)?\b/u.test(sentence)&&!refs.some(r=>/^wd-\d{3,20}$/u.test(r)))) return reasonHelp();
+    reason=withdrawalReasons[Number(selected)-1];
+  }
   return {kind:'reject',...(uids[0]?{uid:uids[0]}:{}),...(refs[0]?{reference:refs[0]}:{}),...(reason?{reason}:{})};
 }
 

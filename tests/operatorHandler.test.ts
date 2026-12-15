@@ -68,3 +68,14 @@ await handleOperatorMessage({...message,message_id:144,text:'UID tce2eb273b lock
 assert.equal(calls.at(-1)?.action.kind,'unlock','amount-bearing lock never silently becomes ordinary lock');
 await handleOperatorMessage({...message,message_id:145,text:'WD-982302 reject withdraw কারণ ভুল অনুরোধ'},deps,now);
 assert.deepEqual(calls.at(-1)?.action,{kind:'reject',reference:'wd-982302',reason:'ভুল অনুরোধ'},'site resolves owner from unique withdrawal reference');
+const numbered={...message,message_id:146,text:'WD-982302 reject withdraw 2'};
+await handleOperatorMessage(numbered,deps,now);
+assert.deepEqual(calls.at(-1)?.action,{kind:'reject',reference:'wd-982302',reason:'আপনি ভুল ক্যাশআউট চার্জ পরিমাণ পরিশোধ করেছেন'});
+const afterNumbered=calls.length;
+await handleOperatorMessage(numbered,deps,now);
+assert.equal(calls.length,afterNumbered,'numbered reason retains original duplicate protection');
+await handleOperatorMessage({...numbered,message_id:147,text:'WD-982302 reject withdraw 4'},deps,now);
+assert.equal(calls.length,afterNumbered,'invalid reason number does not dispatch');
+assert.match(replies.at(-1)!,/1, 2.*3/);
+await handleOperatorMessage({...numbered,message_id:148},{...deps,member:async()=>({status:'left'})},now);
+assert.equal(calls.length,afterNumbered,'numbered reasons retain membership checks');
