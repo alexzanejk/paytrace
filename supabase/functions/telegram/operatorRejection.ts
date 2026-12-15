@@ -44,9 +44,10 @@ export function resolveRejection(action:OperatorRequest,evidence:string,image=fa
   if(image&&refs.length===0) return clarify('স্ক্রিনশটের লেনদেনের রেফারেন্স পরিষ্কারভাবে পড়া যায়নি। একটি পরিষ্কার স্ক্রিনশট দিন, অথবা ইউআইডি, রেফারেন্স ও কারণসহ সম্পূর্ণ লিখিত প্রত্যাখ্যানের অনুরোধ দিন। কোনো পরিবর্তন করা হয়নি।');
   if(uids.length>1 || refs.length>1 || (action.uid&&uids[0]&&action.uid!==uids[0]) || (action.reference&&refs[0]&&action.reference!==refs[0])) return ambiguous();
   const uid=action.uid??uids[0],reference=action.reference??refs[0];
-  const missing=[!uid?'ইউআইডি':'',!reference?'লেনদেনের রেফারেন্স':'',!action.reason?'প্রত্যাখ্যানের কারণ':''].filter(Boolean);
-  if(missing.length) return clarify(`${missing.join(', ')} পাওয়া যায়নি। স্ক্রিনশটটির উত্তরে লিখুন: reject koren UID <ইউআইডি> ref <রেফারেন্স> কারণ <কারণ>। স্ক্রিনশটে রেফারেন্স পরিষ্কার থাকলে সেটি আলাদা করে লিখতে হবে না। কোনো পরিবর্তন করা হয়নি।`);
-  return {kind:'reject',uid,reference,reason:action.reason};
+  const referenceLookup=!!reference&&/^wd-\d{3,20}$/u.test(reference);
+  const missing=[!uid&&!referenceLookup?'ইউআইডি':'',!reference?'লেনদেনের রেফারেন্স':'',!action.reason?'প্রত্যাখ্যানের কারণ':''].filter(Boolean);
+  if(missing.length) return clarify(`${missing.join(', ')} পাওয়া যায়নি। লিখুন: reject withdraw ref <রেফারেন্স> কারণ <কারণ>। একটি নির্দিষ্ট WD রেফারেন্স থাকলে ইউআইডি আলাদা করে দিতে হবে না। কোনো পরিবর্তন করা হয়নি।`);
+  return {kind:'reject',...(uid?{uid}:{}),reference,reason:action.reason};
 }
 
 export function imageSource(m:ImageMessage):{file_id:string;source_message_id:number}|null {

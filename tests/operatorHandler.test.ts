@@ -35,7 +35,7 @@ assert.equal(await handleOperatorMessage(screenshot,{...deps,evidence:async()=>n
 assert.equal(calls.length,before);
 await handleOperatorMessage(screenshot,{...deps,evidence:async()=> 'Ref: WD-201329'},now);
 assert.equal(calls.length,before,'missing UID/reason asks without executing');
-assert.match(replies.at(-1)!,/ইউআইডি.*কারণ/);
+assert.match(replies.at(-1)!,/প্রত্যাখ্যানের কারণ/);
 const completeScreenshot={...screenshot,message_id:109,text:'UID tce2eb273b রিজেক্ট করে দেন কারণ ভুল অনুরোধ'};
 const evidDeps={...deps,evidence:async()=> 'Ref: WD-201329\nCharge ref#: 112233'};
 await handleOperatorMessage(completeScreenshot,evidDeps,now);
@@ -56,7 +56,7 @@ assert.equal(await handleOperatorMessage(screenshot,{...deps,config:async()=>({e
 const prior=calls.length;
 await handleOperatorMessage({...message,message_id:140,text:'WD-982302\n\nreject withdraw'},deps,now);
 assert.equal(calls.length,prior,'missing identity/reason never reject');
-assert.match(replies.at(-1)!,/ইউআইডি.*কারণ/);
+assert.match(replies.at(-1)!,/প্রত্যাখ্যানের কারণ/);
 await handleOperatorMessage({...message,message_id:141,text:'lock koren',reply_to_message:{message_id:139,chat:{id:-123},text:'UID tce2eb273b'}},deps,now);
 assert.equal(calls.at(-1)?.action.kind,'lock');assert.equal(calls.at(-1)?.action.uid,'tce2eb273b');
 const locked=calls.length;
@@ -66,3 +66,5 @@ await handleOperatorMessage({...message,message_id:143,text:'unlock koren',reply
 assert.equal(calls.at(-1)?.action.kind,'unlock');
 await handleOperatorMessage({...message,message_id:144,text:'UID tce2eb273b lock 2569 taka'},deps,now);
 assert.equal(calls.at(-1)?.action.kind,'unlock','amount-bearing lock never silently becomes ordinary lock');
+await handleOperatorMessage({...message,message_id:145,text:'WD-982302 reject withdraw কারণ ভুল অনুরোধ'},deps,now);
+assert.deepEqual(calls.at(-1)?.action,{kind:'reject',reference:'wd-982302',reason:'ভুল অনুরোধ'},'site resolves owner from unique withdrawal reference');
