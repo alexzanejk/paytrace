@@ -13,6 +13,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { corsHeaders } from "./cors.ts";
 import { conflictWarnText, ownerClaimText, replyFor, welcomeText, type ClaimStatus, type ReplyMode } from "./wording.ts";
+import { createSupportHandler } from "./site-support.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -255,12 +256,16 @@ interface TgMessage {
   chat: { id: number; title?: string; type?: string; username?: string };
   from?: TgUser; text?: string; caption?: string; photo?: TgPhoto[];
   document?: { file_id: string; file_unique_id: string; mime_type?: string };
+  sender_chat?: unknown; forward_origin?: unknown; forward_from?: unknown; forward_from_chat?: unknown; forward_date?: unknown;
 }
+
+const support = createSupportHandler(db, tg);
 
 /** One update from Telegram: the message becomes a claim (or is only counted for its chat). */
 async function onUpdate(update: { message?: TgMessage; channel_post?: TgMessage }): Promise<void> {
   const m = update.message ?? update.channel_post;
   if (!m || !m.chat || m.from?.is_bot) return;
+  if (await support(m)) return;
   if (m.chat.type === "private") { await onPrivate(m); await drainOutbox(); return; }
   const from = m.from ?? { id: 0 };
   let kind = "other", fileId: string | null = null, fileUnique: string | null = null;
