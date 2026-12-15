@@ -1,7 +1,7 @@
 // PayTrace Telegram bot (step 2, owner 2026-11-20): receives every message of the owner's payment group, keeps who posted
 // what as a CLAIM (migrations 112/113), puts a thumbs-up on a post whose TrxID matched a transaction not yet paid out
 // (and says nothing otherwise, unless the owner switches text replies on), and serves the OCR worker on the owner's VPS.
-// Nothing here moves money.
+// Existing claim handling does not move money. Group operator requests delegate to the configured site operator.
 //
 // Who may call what:
 //   Telegram itself     POST with header X-Telegram-Bot-Api-Secret-Token = a secret derived from the bot token at setup
@@ -10,6 +10,7 @@
 //                       streams a claim's photo (the bot token stays here, never in the browser)
 //   the OCR worker      the SERVICE key as bearer: POST {"action":"ocr_next"}, {"action":"ocr_done"}, GET ?photo=<claim>
 // verify_jwt=false: each path checks its own caller.
+import { handleOperatorMessage, sendOperatorRequest, OperatorRetryError, type OperatorEnvelope, type OperatorConfig } from "./operatorHandler.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { corsHeaders } from "./cors.ts";
 import { conflictWarnText, ownerClaimText, replyFor, welcomeText, type ClaimStatus, type ReplyMode } from "./wording.ts";
@@ -151,6 +152,7 @@ async function reply(chatId: number, messageId: number, text: string): Promise<b
  *  up on and the owner is told. Drained after every update, after every OCR answer, and by the pg_cron tick ("drain"). */
 const DM_REFUSED = /blocked|initiate|not found|deactivated|forbidden/i;
 async function drainOutbox(): Promise<number> {
+  await drainOperatorReplies();
   let sent = 0;
   try {
     const { data } = await db.rpc("tg_outbox_next3", { p_limit: 5 });
@@ -252,6 +254,7 @@ interface TgUser { id: number; is_bot?: boolean; username?: string; first_name?:
 interface TgPhoto { file_id: string; file_unique_id: string; width: number; height: number; file_size?: number }
 interface TgMessage {
   message_id: number; date: number; media_group_id?: string;
+  sender_chat?: unknown; forward_origin?: unknown; forward_date?: unknown; reply_to_message?: {message_id:number};
   chat: { id: number; title?: string; type?: string; username?: string };
   from?: TgUser; text?: string; caption?: string; photo?: TgPhoto[];
   document?: { file_id: string; file_unique_id: string; mime_type?: string };
@@ -262,6 +265,9 @@ async function onUpdate(update: { message?: TgMessage; channel_post?: TgMessage 
   const m = update.message ?? update.channel_post;
   if (!m || !m.chat || m.from?.is_bot) return;
   if (m.chat.type === "private") { await onPrivate(m); await drainOutbox(); return; }
+  try {
+    if (await handleOperatorMessage(m, operatorDeps)) { await drainOutbox(); return; }
+  } catch { throw new OperatorRetryError(); }
   const from = m.from ?? { id: 0 };
   let kind = "other", fileId: string | null = null, fileUnique: string | null = null;
   const text = (m.text ?? m.caption ?? "").slice(0, 1000);
@@ -288,6 +294,44 @@ async function onUpdate(update: { message?: TgMessage; channel_post?: TgMessage 
   await drainNotFound();
   await drainOutbox();
 }
+
+// Group staff requests have a separate queue; they never create payment claims.
+async function drainOperatorReplies(): Promise<void> {
+  const {data,error}=await db.rpc("tg_operator_reply_next");
+  if(error) return;
+  for(const job of data??[]) {
+    const ok=await reply(job.chat_id,job.message_id,job.reply_text);
+    await db.from("telegram_operator_jobs").update({reply_sent:ok,reply_lease_until:new Date().toISOString()})
+      .eq("chat_id",job.chat_id).eq("message_id",job.message_id);
+  }
+}
+const operatorDeps = {
+  async config():Promise<OperatorConfig|null> {
+    const {data,error}=await db.from("telegram_operator_config").select("enabled,group_chat_id,endpoint,signing_secret").eq("id",true).maybeSingle();
+    if(error) throw new Error("operator configuration unavailable");
+    return data as OperatorConfig|null;
+  },
+  async member(chat:number,user:number):Promise<unknown> {
+    const result=await tg("getChatMember",{chat_id:chat,user_id:user});
+    return result.ok?result.result:null;
+  },
+  async previous(chat:number,message:number):Promise<OperatorEnvelope|null> {
+    const {data,error}=await db.from("telegram_operator_jobs").select("request").eq("chat_id",chat).eq("message_id",message).maybeSingle();
+    if(error) throw new Error("operator request lookup unavailable");
+    return data?.request as OperatorEnvelope|null;
+  },
+  async claim(request:OperatorEnvelope,retry:boolean):Promise<string> {
+    const {data,error}=await db.rpc("tg_operator_claim",{p_request:request,p_retry:retry});
+    if(error) throw new Error("operator claim unavailable");
+    return data?.code??"disabled";
+  },
+  async complete(request:OperatorEnvelope,text:string):Promise<void> {
+    const {error}=await db.from("telegram_operator_jobs").update({reply_text:text,reply_sent:false,lease_until:new Date().toISOString()})
+      .eq("chat_id",request.chat_id).eq("message_id",request.message_id);
+    if(error) throw new Error("operator result storage unavailable");
+  },
+  drain:drainOperatorReplies,dispatch:sendOperatorRequest,reply,
+};
 
 // ---------- the photo, for the worker and for the dashboard ----------
 async function photo(claimId: string): Promise<Response> {
@@ -371,7 +415,10 @@ async function handle(req: Request): Promise<Response> {
   const given = req.headers.get("x-telegram-bot-api-secret-token");
   if (given !== null) {
     if (!BOT_TOKEN || !safeEqual(given, await webhookSecret())) return json({ success: false, message: "wrong secret" }, 403);
-    try { await onUpdate(body as { message?: TgMessage }); } catch (e) { console.error("update failed", e instanceof Error ? e.name : "error"); }
+    try { await onUpdate(body as { message?: TgMessage }); } catch (e) {
+      if(e instanceof OperatorRetryError) return json({ok:false,retry:true},503);
+      console.error("update failed", e instanceof Error ? e.name : "error");
+    }
     return json({ ok: true });
   }
   const action = String(body.action ?? "");
