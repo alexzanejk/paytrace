@@ -23,8 +23,11 @@ export function parseRejectionCommand(raw:string):OperatorRequest|null {
   const reason=split<0?undefined:raw.slice(split).replace(/^(?:reason|because|কারণ)\s*[:=]?\s*/iu,'').trim().slice(0,180);
   const uids=[...sentence.matchAll(uidPattern)].map(m=>m[1]);
   const refs=[...sentence.matchAll(refPattern)].map(m=>m[1]);
-  sentence=sentence.replace(uidPattern,' ').replace(refPattern,' ').replace(/^@boss12339_bot\s+/,'').replace(/\s+/g,' ').trim();
-  if(!/^(?:please )?(?:reject|decline|রিজেট|রিজেক্ট|প্রত্যাখ্যান)(?: (?:withdrawal|transaction|deposit|request))?(?: (?:please|koren|korun|koro|kore den|kore din|করেন|করুন|করো|করে দেন|করে দিন))?[.!]?$/u.test(sentence)) return null;
+  sentence=sentence.replace(uidPattern,' ').replace(refPattern,' ');
+  const bareRefs=[...sentence.matchAll(/\bwd-\d{3,20}(?![\w-])/giu)];
+  refs.push(...bareRefs.map(m=>m[0]));
+  sentence=sentence.replace(/\bwd-\d{3,20}(?![\w-])/giu,' ').replace(/^@boss12339_bot\s+/,'').replace(/\s+/g,' ').trim();
+  if(!/^(?:please )?(?:reject|rejct|decline|রিজেট|রিজেক্ট|প্রত্যাখ্যান)(?: (?:withdraw(?:al)?|transaction|deposit|request))?(?: (?:please|koren|korun|koro|kore den|kore din|করেন|করুন|করো|করে দেন|করে দিন))?[.!]?$/u.test(sentence)) return null;
   if(uids.length>1 || refs.length>1) return ambiguous();
   return {kind:'reject',...(uids[0]?{uid:uids[0]}:{}),...(refs[0]?{reference:refs[0]}:{}),...(reason?{reason}:{})};
 }

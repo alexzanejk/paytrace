@@ -1,6 +1,7 @@
 import {activeMember,eligibleMessage,formatOperatorResult,parseOperatorRequest,type StaffMessage} from './operatorRequests.ts';
 import {signRequest} from './operatorAuth.ts';
 import {parseRejectionCommand,resolveRejection,type ImageMessage} from './operatorRejection.ts';
+import {parseLockCommand} from './operatorLock.ts';
 export class OperatorRetryError extends Error { constructor(){super('Retry operator delivery');} }
 export interface OperatorConfig { enabled:boolean;group_chat_id:number;endpoint:string;signing_secret:string }
 export interface OperatorEnvelope {chat_id:number;message_id:number;sender_id:number;sender_name:string;sent_at:number;action:NonNullable<ReturnType<typeof parseOperatorRequest>>}
@@ -21,7 +22,10 @@ export async function handleOperatorMessage(m:OperatorMessage,deps:OperatorDeps,
   const text=m.text??m.caption??'';
   const retry=/^(?:retry|আবার|আবার চেষ্টা করুন)$/iu.test(text.trim())&&!!m.reply_to_message;
   const rejection=retry?null:parseRejectionCommand(text);
-  let action=retry?null:rejection??parseOperatorRequest(text);
+  const context=m.reply_to_message;
+  const replyText=context?.chat?.id===m.chat.id&&!context.forward_origin&&!context.forward_date&&!context.sender_chat?(context.text??context.caption??''):'';
+  const lock=retry?null:parseLockCommand(text,replyText);
+  let action=retry?null:lock??rejection??parseOperatorRequest(text);
   if(!action&&!retry) return false;
   const cfg=await deps.config();
   if(!cfg || cfg.group_chat_id!==m.chat.id) return false;
