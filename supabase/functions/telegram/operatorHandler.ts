@@ -24,13 +24,13 @@ export async function handleOperatorMessage(m:Message,deps:OperatorDeps,now=Date
   // Recognition before legacy claim processing prevents support requests from claiming payment receipts.
   if(!eligibleMessage(m,cfg.group_chat_id,now)) return true;
   if(!activeMember(await deps.member(m.chat.id,m.from!.id))) {
-    await deps.reply(m.chat.id,m.message_id,'Could not verify current group membership. No operator action was sent.');return true;
+    await deps.reply(m.chat.id,m.message_id,'গ্রুপে আপনার বর্তমান সদস্যপদ যাচাই করা যায়নি। কোনো অপারেটর কাজের অনুরোধ পাঠানো হয়নি.');return true;
   }
   let request:OperatorEnvelope;
   if(retry) {
     const previous=await deps.previous(m.chat.id,m.reply_to_message!.message_id);
     if(!previous || previous.sender_id!==m.from!.id) {
-      await deps.reply(m.chat.id,m.message_id,'Reply “retry” to your own original operator request.');return true;
+      await deps.reply(m.chat.id,m.message_id,'আপনার নিজের মূল অনুরোধের মেসেজটির উত্তরে “আবার” লিখুন।');return true;
     }
     request=previous;
   }else request={chat_id:m.chat.id,message_id:m.message_id,sender_id:m.from!.id,sender_name:m.from!.username??'',sent_at:m.date,action:action!};
@@ -39,7 +39,7 @@ export async function handleOperatorMessage(m:Message,deps:OperatorDeps,now=Date
   if(claimed==='rate_limited') await deps.reply(m.chat.id,m.message_id,formatOperatorResult({code:claimed}));
   if(claimed!=='claimed'){await deps.drain();return true;}
   let reply:string;
-  if(request.action.kind==='clarify') reply=request.action.message??'Please send one action with its UID and amount/reference.';
+  if(request.action.kind==='clarify') reply=request.action.message??'ইউআইডি এবং পরিমাণ/রেফারেন্সসহ একটি স্পষ্ট অনুরোধ লিখুন।';
   else {
     let result:Record<string,unknown>={code:'unavailable'};
     // All transport retries retain exactly the same envelope; the site commits action + dedup atomically.
