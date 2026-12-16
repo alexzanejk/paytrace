@@ -80,9 +80,7 @@ export function parseOperatorRequest(raw:string):OperatorRequest|null {
       amountToken=tokens[0];
       const minor=Math.round(Number(tokens[0].replace(/,/g,''))*100);
       if(!Number.isSafeInteger(minor)||minor<0||minor>100000000) return clarify();
-      action.amount_minor=minor;
-    } else {
-      action.amount_minor=0;
+      if(minor>0) action.amount_minor=minor;
     }
   }
   if(['approve','reject','deposit_check'].includes(kind) && !reference) return clarify();
