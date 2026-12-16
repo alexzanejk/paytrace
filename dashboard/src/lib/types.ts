@@ -36,6 +36,12 @@ export interface Payment {
   device_id: string | null;
   /** Which SIM the SMS arrived on: 0 = SIM 1, 1 = SIM 2, null = the app did not say (older build). */
   sim_slot?: number | null;
+  /** Owner override for payout eligibility on a payment ignored as "not one of this phone's wallets"
+   *  (migration 130). Changes nothing else about the payment. */
+  payout_override?: boolean;
+  payout_override_note?: string | null;
+  payout_override_by?: string | null;
+  payout_override_at?: string | null;
 }
 
 export interface Order {

@@ -43,6 +43,12 @@ const MUST_KEEP: Record<string, { line: string; why: string }[]> = {
     { line: "v_checking", why: "the owner may decide while the wallet check runs (125)" },
     { line: "update public.commission_payouts set voided_at = now()", why: "undo of a by-hand commission payment voids its record (068)" },
   ],
+  payout_refusal: [
+    { line: "coalesce(p.payout_override, false) then", why: "the owner's not_ours override, scoped to that one reason (130)" },
+  ],
+  payout_refusal_manual: [
+    { line: "coalesce(p.payout_override, false) then", why: "the owner's not_ours override, scoped to that one reason (130)" },
+  ],
 };
 
 for (const [fn, keeps] of Object.entries(MUST_KEEP)) {

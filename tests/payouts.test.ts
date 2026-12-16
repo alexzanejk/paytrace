@@ -40,7 +40,7 @@ check("a short number is refused", checkNumbers("0161266719", "0161266719").prob
 check("the second box must be filled", checkNumbers("01612667190", "").problem.includes("second time"));
 
 // ---- what can be paid out ----
-const pay = (o: Partial<{ id: string; txn_type: string; status: string; chain_status: string | null; review_reason: string | null }>) =>
+const pay = (o: Partial<{ id: string; txn_type: string; status: string; chain_status: string | null; review_reason: string | null; payout_override: boolean }>) =>
   ({ id: "p1", txn_type: "cash_out", status: "tracked_only", chain_status: "ok", review_reason: null, ...o });
 const none = new Set<string>();
 check("a customer's cash-out can be paid out", payoutRefusal(pay({}), none) === null);
@@ -52,6 +52,13 @@ check("a wrong-amount hold with a sound chain is real money and can", payoutRefu
 check("money the agent sent out cannot", payoutRefusal(pay({ txn_type: "unknown", status: "ignored", review_reason: "cash_in_sent" }), none) === "Not money received");
 check("not yours cannot", payoutRefusal(pay({ status: "ignored", review_reason: "not_ours" }), none) === "Not one of this phone's wallets");
 check("already in a live payout cannot", payoutRefusal(pay({}), new Set(["p1"])) === "Already paid out");
+
+// ---- the owner's not-yours override (migration 130, 2026-12-16): narrow and reversible ----
+check("overridden not_ours becomes payable", payoutRefusal(pay({ status: "ignored", review_reason: "not_ours", payout_override: true }), none) === null);
+check("an overridden one already in a live payout still refuses", payoutRefusal(pay({ status: "ignored", review_reason: "not_ours", payout_override: true }), new Set(["p1"])) === "Already paid out");
+check("the override never helps a wrong txn_type", payoutRefusal(pay({ txn_type: "unknown", status: "ignored", review_reason: "not_ours", payout_override: true }), none) === "Not money received");
+check("the override does nothing for a different hold (chain mismatch stays held)", payoutRefusal(pay({ status: "review", review_reason: "balance_chain_mismatch", chain_status: "mismatch", payout_override: true }), none) === "Held for review");
+check("payout_override true with a different reason changes nothing", payoutRefusal(pay({ status: "ignored", review_reason: "cash_in_sent", payout_override: true }), none) === "Not counted");
 const live = liveItemsByPayment([{ payout_id: "a", payment_id: "p1", amount: 1, live: false }, { payout_id: "b", payment_id: "p1", amount: 1, live: true }, { payout_id: "c", payment_id: "p2", amount: 1, live: false }]);
 check("a failed payout frees its transaction; the live one counts", live.get("p1") === "b" && !live.has("p2"));
 

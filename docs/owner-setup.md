@@ -903,3 +903,12 @@ it was paid out to a Telegram person and also used as a cash-out charge by a pla
 Your 777bajii operator can no longer approve a deposit that a player typed on the site's own deposit form. Real ones are
 approved by themselves within a minute or two once PayTrace has the money; anything PayTrace has not received stays
 Pending for you (the admin login).
+
+## A specific "not yours" transaction can be allowed for payout (2026-12-16)
+
+A payment can show as **ignored, "not one of this phone's wallets"** when it arrived on a SIM that has no bKash/Nagad/Rocket
+number saved for it in the phone's app. It stays ignored everywhere (not in your totals, commission or the ledger), but if
+you know it really is yours, open it on the **Payout** page and tap **Allow for payout anyway** under its details. Type a
+short note saying why, and it becomes eligible to be paid out from that page, exactly like any other received transaction.
+This only works for this one reason — it can never be used to pay out a payment PayTrace is holding because it looks like a
+fake SMS (a balance mismatch, for example). You can take the allowance back at any time with the button that replaces it.
