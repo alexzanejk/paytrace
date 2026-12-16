@@ -13,17 +13,15 @@ export function parseLockCommand(raw:string,reply=''):OperatorRequest|null {
   const reason=split<0?defaultReason:source.slice(split).replace(/^(?:reason|because|কারণ)\s*[:=]?\s*/iu,'').trim().slice(0,180)||defaultReason;
   const explicit=ids(command);
   const withoutIds=command.replace(idPattern,' ');
-  const amountTokens=withoutIds.replace(/৳/g,' ').replace(/\b(?:taka|tk|bdt)\b|টাকা/gu,' ').match(/[+-]?\d[\w.,+-]*/g)??[];
-  if(amountTokens.length>1)return help();
+  const amountMatch=withoutIds.match(/(?:^|\s)(?:৳\s*|tk\.?\s*|bdt\s*)?(\d+(?:,\d{3})*(?:\.\d{1,2})?)(?:\s*(?:৳|taka|tk\.?|bdt|টাকা))?(?=\s|[.!]|$)/iu);
   let amount_minor:number|undefined;
   let sentence=withoutIds;
-  if(amountTokens.length===1){
-    if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amountTokens[0]))return help();
-    const minor=Math.round(Number(amountTokens[0].replace(/,/g,''))*100);
-    if(!Number.isSafeInteger(minor)||minor<0||minor>100000000)return help();
-    if(minor>0)amount_minor=minor;
-    const escaped=amountTokens[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    sentence=sentence.replace(new RegExp(`(?:৳\\s*|tk\\.?\\s*|bdt\\s*)?${escaped}(?:\\s*(?:৳|taka|tk\\.?|bdt|টাকা))?`,'iu'),' ');
+  if(amountMatch){
+    const minor=Math.round(Number(amountMatch[1].replace(/,/g,''))*100);
+    if(Number.isSafeInteger(minor)&&minor>0&&minor<=100000000){
+      amount_minor=minor;
+      sentence=withoutIds.replace(amountMatch[0],' ');
+    }
   }
   sentence=sentence.replace(/\s+/g,' ').trim();
   const match=sentence.match(/^(?:please )?(lock|block|suspend|unlock|unblock|reactivate|লক|ব্লক|আনলক)(?: account)?(?: (?:please|koren|korun|koro|kore den|kore din|করেন|করুন|করো|করে দেন|করে দিন|করে দিন প্লিজ))?[.!]?$/u);
