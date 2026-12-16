@@ -70,6 +70,20 @@ export function parseOperatorRequest(raw:string):OperatorRequest|null {
     if(!Number.isSafeInteger(minor)||minor<=0||minor>100000000) return clarify();
     const deduct=/\b(?:deduct|subtract|reduce|minus|biyog)\b|বিয়োগ|বাদ\s*(?:দিন|করুন)/u.test(command);
     action.amount_minor=deduct?-minor:minor;
+  } else if(kind==='lock') {
+    let rest=command;
+    for(const match of [...uidMatches,...bare,...refs]) rest=rest.replace(match[0],' ');
+    const tokens=rest.replace(/৳/g,' ').replace(/\b(?:taka|tk|bdt)\b|টাকা/gu,' ').match(/[+-]?\d[\w.,+-]*/g)??[];
+    if(tokens.length>1) return clarify();
+    if(tokens.length===1) {
+      if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(tokens[0])) return clarify();
+      amountToken=tokens[0];
+      const minor=Math.round(Number(tokens[0].replace(/,/g,''))*100);
+      if(!Number.isSafeInteger(minor)||minor<0||minor>100000000) return clarify();
+      action.amount_minor=minor;
+    } else {
+      action.amount_minor=0;
+    }
   }
   if(['approve','reject','deposit_check'].includes(kind) && !reference) return clarify();
   if(['lock','partial'].includes(kind) && !reason) action.reason='অস্বাভাবিক গেম কার্যকলাপ শনাক্ত হয়েছে';
@@ -81,7 +95,10 @@ export function parseOperatorRequest(raw:string):OperatorRequest|null {
       ...bare.filter(m=>!uidMatches.some(u=>m.index!>=u.index! && m.index!<u.index!+u[0].length)).map(m=>({start:m.index!,end:m.index!+m[0].length,value:'UID'})),
       ...refs.map(m=>({start:m.index!,end:m.index!+m[0].length,value:'REF'}))];
     for(const span of spans.sort((a,b)=>b.start-a.start)) sentence=sentence.slice(0,span.start)+span.value+sentence.slice(span.end);
-    if(amountToken) sentence=sentence.replace(amountToken,'AMOUNT');
+    if(amountToken) {
+      const escaped=amountToken.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      sentence=sentence.replace(new RegExp(`(?:৳\\s*|tk\\.?\\s*|bdt\\s*)?${escaped}(?:\\s*(?:৳|taka|tk\\.?|bdt|টাকা))?`,'iu'),'AMOUNT');
+    }
     sentence=sentence.replace(/^@boss12339_bot\s+/,'').replace(/[.!]$/,'').replace(/\s+/g,' ').trim();
     const tail='(?: please| kore den| kore din| koro| korun| করুন| করে দিন| দিন)?';
     let pattern:string;
@@ -91,7 +108,8 @@ export function parseOperatorRequest(raw:string):OperatorRequest|null {
       pattern='(?:please )?(?:'+verb+' '+amount+' (?:(?:to|from|for|in) )?UID|UID (?:এর |এর ব্যালেন্সে |balance |ব্যালেন্সে )?(?:'+amount+' '+verb+'|'+verb+' '+amount+'))'+tail+'(?: REF)?';
     } else if(['lock','partial','unlock'].includes(kind)) {
       const verb=kind==='unlock'?'(?:unlock|unblock|reactivate|আনলক|সক্রিয়)':kind==='partial'?'(?:partial(?: lock)?|আংশিক)':'(?:lock|block|suspend|লক|ব্লক|স্থগিত)';
-      pattern='(?:please )?(?:'+verb+' (?:account )?UID|UID (?:account )?'+verb+')'+tail;
+      const optAmount=kind==='lock'?'(?: AMOUNT)?':'';
+      pattern='(?:please )?(?:'+verb+' (?:account )?UID'+optAmount+'|'+verb+optAmount+' (?:account )?UID|UID (?:account )?'+verb+optAmount+')'+tail;
     } else if(kind==='reset_pin') {
       pattern='(?:please )?(?:reset (?:withdrawal )?pin (?:for )?UID|UID (?:withdrawal )?pin reset|UID পিন রিসেট)'+tail;
     } else {
