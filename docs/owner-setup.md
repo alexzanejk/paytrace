@@ -917,3 +917,9 @@ you know it really is yours, open it on the **Payout** page and tap **Allow for 
 short note saying why, and it becomes eligible to be paid out from that page, exactly like any other received transaction.
 This only works for this one reason — it can never be used to pay out a payment PayTrace is holding because it looks like a
 fake SMS (a balance mismatch, for example). You can take the allowance back at any time with the button that replaces it.
+
+## A screenshot posted before its SMS arrived (2026-12-16)
+Before, if someone posted a screenshot in the Telegram group before the bKash/Nagad SMS reached PayTrace, the bot looked
+at it once, found nothing, and never looked again: no 👍, no @username on the transaction, nothing on the Payout page.
+Now, the moment the SMS arrives, the bot checks such posts again (posts of the last 3 days) and gives the 👍 and the name
+as usual. The posts that were stuck this way in the last week were sorted out at once.
