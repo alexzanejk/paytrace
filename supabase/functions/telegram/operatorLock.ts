@@ -1,6 +1,6 @@
 import type {OperatorRequest} from './operatorRequests.ts';
 const defaultReason='অস্বাভাবিক গেম কার্যকলাপ শনাক্ত হয়েছে';
-const help=():OperatorRequest=>({kind:'clarify',message:'লক/আনলকের জন্য একটি নির্দিষ্ট ইউআইডি দিন, অথবা সেই ইউআইডির মেসেজের উত্তরে lock / unlock লিখুন। এই অনুরোধে কোনো অর্থের পরিমাণ ব্যবহার করা হয়নি।'});
+const help=():OperatorRequest=>({kind:'clarify',message:'লক/আনলকের জন্য একটি নির্দিষ্ট ইউআইডি দিন, অথবা সেই ইউআইডির মেসেজের উত্তরে lock / unlock লিখুন। উদাহরণ: UID t123456789 lock 4290 বা lock। এই অনুরোধে কোনো অর্থের পরিমাণ ব্যবহার করা হয়নি।'});
 const idPattern=/(?:\buid\b|ইউআইডি)\s*[:=]?\s*([a-z0-9_-]{3,64})\b|\bt[0-9a-f]{9}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|@([a-z0-9_]{3,64})\b/giu;
 const ids=(s:string)=>[...s.matchAll(idPattern)].map(m=>m[1]??m[2]??m[0]);
 
@@ -15,13 +15,13 @@ export function parseLockCommand(raw:string,reply=''):OperatorRequest|null {
   const withoutIds=command.replace(idPattern,' ');
   const amountTokens=withoutIds.replace(/৳/g,' ').replace(/\b(?:taka|tk|bdt)\b|টাকা/gu,' ').match(/[+-]?\d[\w.,+-]*/g)??[];
   if(amountTokens.length>1)return help();
-  let amount_minor=0;
+  let amount_minor:number|undefined;
   let sentence=withoutIds;
   if(amountTokens.length===1){
     if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(amountTokens[0]))return help();
     const minor=Math.round(Number(amountTokens[0].replace(/,/g,''))*100);
     if(!Number.isSafeInteger(minor)||minor<0||minor>100000000)return help();
-    amount_minor=minor;
+    if(minor>0)amount_minor=minor;
     const escaped=amountTokens[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     sentence=sentence.replace(new RegExp(`(?:৳\\s*|tk\\.?\\s*|bdt\\s*)?${escaped}(?:\\s*(?:৳|taka|tk\\.?|bdt|টাকা))?`,'iu'),' ');
   }
@@ -33,5 +33,5 @@ export function parseLockCommand(raw:string,reply=''):OperatorRequest|null {
   const candidates=[...new Set([...explicit,...context])];
   if(candidates.length!==1)return help();
   const kind=/^(?:unlock|unblock|reactivate|আনলক)$/u.test(match[1])?'unlock':'lock';
-  return {kind,uid:candidates[0],...(kind==='lock'?{reason,amount_minor}:{})};
+  return {kind,uid:candidates[0],...(kind==='lock'?{reason,...(amount_minor!==undefined?{amount_minor}:{})}:{})};
 }
