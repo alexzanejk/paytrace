@@ -161,12 +161,17 @@ export interface PayablePayment {
   status: string;
   chain_status: string | null;
   review_reason: string | null;
+  /** The owner's override for a payment ignored as "not_ours" (migration 130): on the Payout page only, and only
+   *  for this one reason — it can never bypass a fake-SMS hold such as balance_chain_mismatch. */
+  payout_override?: boolean;
 }
 
 /** Why a transaction cannot be paid out, in words, or null when it can (the database's payout_refusal, mirrored). */
 export function payoutRefusal(p: PayablePayment, taken: Set<string>): string | null {
-  if (p.review_reason === "not_ours") return "Not one of this phone's wallets";
+  const notOurs = p.review_reason === "not_ours";
+  if (notOurs && !p.payout_override) return "Not one of this phone's wallets";
   if (!["cash_out", "send_money_received", "payment_received"].includes(p.txn_type)) return "Not money received";
+  if (notOurs && p.payout_override) return taken.has(p.id) ? "Already paid out" : null;
   const counted = ["unmatched", "matched", "tracked_only"].includes(p.status) ||
     (p.status === "review" && p.chain_status === "ok" && ORDER_ONLY_HOLDS.some((h) => (p.review_reason ?? "").startsWith(h)));
   if (!counted) return p.status === "review" ? HELD_REFUSAL : "Not counted";

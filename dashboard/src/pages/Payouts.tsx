@@ -31,6 +31,7 @@ import { type SendWay, wayWords } from "@/lib/sendWay";
 import { CommandWhy } from "@/components/CommandWhy";
 import { DefaultShare, ExtraPayoutForm, ExtraPayoutList, PaidTwiceCard } from "@/components/PayoutExtras";
 import { PayoutName } from "@/components/PayoutName";
+import { PayoutOverride } from "@/components/PayoutOverride";
 import { nameOf as nameOf2, namesAmong, namesById, safeNameTerm, type PaymentName } from "@/lib/payNames";
 import { plannedByPayment, type PayoutPlan } from "@/lib/payoutPlans";
 import { NO_NAME, WIDE_LIMIT, capLine, groupByPerson, groupLine, peopleFrom, personOption, rowsOfPerson } from "@/lib/payoutPeople";
@@ -264,6 +265,9 @@ export function Payouts() {
         </div>
         {isOpen ? (
           <div className="ml-7 mt-3 space-y-2 border-t border-border pt-3 text-sm">
+            {p.review_reason === "not_ours" ? (
+              <PayoutOverride paymentId={p.id} on={!!p.payout_override} note={p.payout_override_note} onChanged={reload} />
+            ) : null}
             {payout ? <PayoutDetails p={payout} nameOf={devices.nameOf} onDone={reload} /> : <p className="text-muted-foreground">Not paid out yet.</p>}
             <OldPayouts paymentId={p.id} items={data?.items ?? []} byId={payoutsById} nameOf={devices.nameOf} />
             <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">{p.raw_message}</pre>
