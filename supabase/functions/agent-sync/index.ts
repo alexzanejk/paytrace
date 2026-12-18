@@ -94,15 +94,17 @@ Deno.serve(async () => {
   // Use what is there even when this read stopped early: what was saved is complete per entry.
   const { data: did, error } = await db.rpc("agent_act");
   if (error) console.error("agent_act failed", error.code);
-  const d = (did ?? {}) as { released?: unknown[]; credited?: unknown[]; posts?: unknown[]; reversed?: Record<string, unknown>[] };
+  const d = (did ?? {}) as {
+    released?: unknown[]; credited?: unknown[]; posts?: unknown[]; rescued?: unknown[]; reversed?: Record<string, unknown>[];
+  };
   for (const r of d.reversed ?? []) await tell(reversedText(r));
-  if ((d.credited?.length ?? 0) > 0 || (d.released?.length ?? 0) > 0) {
+  if ((d.credited?.length ?? 0) > 0 || (d.released?.length ?? 0) > 0 || (d.rescued?.length ?? 0) > 0) {
     await fetch(`${SUPABASE_URL}/functions/v1/gateway/deliver`, {
       method: "POST", headers: { authorization: `Bearer ${SERVICE_KEY}` }, body: "{}", signal: AbortSignal.timeout(10_000),
     }).then((x) => x.body?.cancel()).catch(() => {});
   }
   return json({
     ok: !s.error, pages: s.pages, entries: s.entries,
-    released: d.released?.length ?? 0, credited: d.credited?.length ?? 0, posts: d.posts?.length ?? 0, reversed: d.reversed?.length ?? 0,
+    released: d.released?.length ?? 0, credited: d.credited?.length ?? 0, posts: d.posts?.length ?? 0, rescued: d.rescued?.length ?? 0, reversed: d.reversed?.length ?? 0,
   });
 });

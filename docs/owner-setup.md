@@ -936,3 +936,10 @@ just like an SMS one. Nothing is ever paid twice. To switch it on:
 3. Within a minute the dashboard's Settings page, card "Agent transaction list", should say "Working".
 If a used entry is later marked reversed on the agent site, PayTrace undoes nothing: it tells you on Telegram and on
 that card, and you check it yourself.
+
+**Payments the phone filed as "not this phone's wallet" (2026-12-18).** If a phone receives SMS for one of your agent
+wallets that is not saved in that phone's app, PayTrace used to ignore them. Now, when the agent transaction list shows the
+same TrxID and amount paid into one of your agent wallets, PayTrace counts it as yours within a minute, puts it on the
+phone that holds that wallet, and the Telegram post for it gets its thumbs-up and shows on Payout. Still worth fixing on the
+phone itself: save the wallet in the app of the phone that receives its SMS, or move the SIM back.
+
