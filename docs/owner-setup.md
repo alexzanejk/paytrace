@@ -923,3 +923,16 @@ Before, if someone posted a screenshot in the Telegram group before the bKash/Na
 at it once, found nothing, and never looked again: no 👍, no @username on the transaction, nothing on the Payout page.
 Now, the moment the SMS arrives, the bot checks such posts again (posts of the last 3 days) and gives the 👍 and the name
 as usual. The posts that were stuck this way in the last week were sorted out at once.
+
+
+## The agent transaction list (2026-12-18)
+PayTrace now reads your agent site's transaction list every minute. A bKash or Nagad Cash Out found there counts as
+real: a payment held as "possibly fake" is released, and a deposit or a Telegram post whose SMS never came is paid
+just like an SMS one. Nothing is ever paid twice. To switch it on:
+1. On the agent site, open Settings → Transaction API, make a read-only key (longest expiry) and copy it.
+   Revoke any key that was ever pasted into a chat.
+2. In Supabase: project paytrace-payments → Edge Functions → Secrets → Add new secret. Name:
+   `AGENT_TRANSACTION_API_KEY`, value: the key. Save. Never paste the key anywhere else.
+3. Within a minute the dashboard's Settings page, card "Agent transaction list", should say "Working".
+If a used entry is later marked reversed on the agent site, PayTrace undoes nothing: it tells you on Telegram and on
+that card, and you check it yourself.
