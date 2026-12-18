@@ -845,7 +845,18 @@ async function storeSms(src: SmsSource): Promise<Response> {
 
   if (error) {
     if (error.code === "23505") {
-      await log("duplicate", d.provider, { trx_id: d.trxId });
+      // The payment may have been made earlier from the agent transaction list or the wallet app (no SMS then). Its
+      // real SMS keeps its balance on it, so the balance chain of the next messages stays right (migration 132).
+      let adopted = false;
+      if (!outgoing && !incoming && d.balance != null && !src.rerun) {
+        const { data: a } = await db.rpc("agent_payment_adopt_sms", {
+          p_provider: d.provider, p_trx: d.trxId, p_amount: d.amount, p_device: deviceId, p_sim: simSlot,
+          p_balance: d.balance, p_delta: chain?.delta ?? null, p_chain: chainStatus, p_fee: d.fee,
+          p_commission: commission, p_raw: raw,
+        });
+        adopted = a === true;
+      }
+      await log("duplicate", d.provider, { trx_id: d.trxId, ...(adopted ? { adopted: true } : {}) });
       return json({ success: true, message: "Duplicate: already recorded", duplicate: true });
     }
     await log("error", d.provider, { code: error.code });
