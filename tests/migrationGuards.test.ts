@@ -46,6 +46,13 @@ const MUST_KEEP: Record<string, { line: string; why: string }[]> = {
   payout_refusal: [
     { line: "coalesce(p.payout_override, false) then", why: "the owner's not_ours override, scoped to that one reason (130)" },
   ],
+  agent_act: [
+    { line: "e.agent_number = o.wallet_number", why: "an order on a number with no phone is credited only by an entry of that very number (135)" },
+    { line: "agent_fold", why: "screenshot misreads matched to the agent list (133)" },
+  ],
+  gw_find_wallet_for_site: [
+    { line: "not phoneless", why: "a number with no phone is never in the 'any main number' fallback (135)" },
+  ],
   payout_refusal_manual: [
     { line: "coalesce(p.payout_override, false) then", why: "the owner's not_ours override, scoped to that one reason (130)" },
   ],

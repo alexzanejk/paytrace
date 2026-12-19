@@ -146,10 +146,12 @@ export function SearchPage({ typed }: { typed: string }) {
                 <Row key={w.id}>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <ProviderChip provider={w.provider} />
-                    <DeviceChip id={w.device_id} name={devices.nameOf(w.device_id)} />
+                    {w.device_id ? <DeviceChip id={w.device_id} name={devices.nameOf(w.device_id)} /> : <Badge tone="warn">No phone</Badge>}
                     <span className="text-sm">{w.method === "cash_out" ? "Cash Out (agent)" : "Send Money"} deposit number{w.enabled ? "" : " (switched off)"}</span>
                   </div>
-                  <Open onClick={() => { window.location.hash = phoneHash(w.device_id, "wallets"); }}>Open the phone</Open>
+                  {w.device_id
+                    ? <Open onClick={() => { window.location.hash = phoneHash(w.device_id as string, "wallets"); }}>Open the phone</Open>
+                    : <Open onClick={() => { window.location.hash = "#/numbers"; }}>Open Numbers by site</Open>}
                 </Row>
               ))}
             </Section>
