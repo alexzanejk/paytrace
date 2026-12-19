@@ -1,4 +1,4 @@
-import { DEFAULT_OFFLINE_AFTER_SEC, isChosen, mainNumbers, planLine, sitePlan, unchosenCount, refusedCount, STRICT_WORDS, type NumberDevice, type NumberWallet, type SiteAssignment } from "../dashboard/src/lib/siteNumbers.ts";
+import { DEFAULT_OFFLINE_AFTER_SEC, isChosen, mainNumbers, planLine, sitePlan, unchosenCount, refusedCount, STRICT_WORDS, phonelessNumbers, NO_PHONE, type NumberDevice, type NumberWallet, type SiteAssignment } from "../dashboard/src/lib/siteNumbers.ts";
 
 let pass = 0, fail = 0;
 function check(name: string, cond: boolean, extra?: unknown) {
@@ -53,6 +53,27 @@ check("the refused line says so plainly", planLine(s1[0]).includes("REFUSED") &&
 check("refused count and unchosen count are separate", refusedCount(s1) === 1 && unchosenCount(s1) === 0 && refusedCount(p1) === 0);
 check("a site with no ticks at all and strict on refuses every wallet type", refusedCount(sitePlan("S9", nums, asg, true)) === 2);
 check("the switch's words name both sides", STRICT_WORDS.on.includes("refused") && STRICT_WORDS.off.includes("any main number"));
+
+// Numbers with no phone (migration 135): listed, but shown only where ticked, never in the "any main number" fallback.
+const pw: NumberWallet[] = [
+  ...wallets,
+  { id: "P1", device_id: null, provider: "nagad", wallet_number: "01777777777", method: "cash_out", enabled: true, wallet_group: "main" },
+  { id: "P2", device_id: null, provider: "upay", wallet_number: "01788888888", method: "cash_out", enabled: true, wallet_group: "main" },
+  { id: "P3", device_id: null, provider: "bkash", wallet_number: "01799999999", method: "cash_out", enabled: false, wallet_group: "main" },
+];
+const pn = mainNumbers(pw, devices, now);
+const p1n = pn.find((n) => n.id === "P1")!;
+check("a switched-on number with no phone is listed, marked, never online", !!p1n && p1n.phoneless && p1n.deviceId === null && p1n.deviceName === NO_PHONE && !p1n.online);
+check("a switched-off number with no phone is not listed", !pn.some((n) => n.id === "P3"));
+const pa: SiteAssignment[] = [...asg, { api_key_id: "S3", wallet_id: "P1", enabled: true }];
+const nagadOf = (plan: ReturnType<typeof sitePlan>) => plan.find((e) => e.provider === "nagad")!;
+check("an unticked number with no phone changes nothing: the fallback still gives phone numbers only", nagadOf(sitePlan("S9", pn, pa)).numbers.map((n) => n.id).join() === "W1,W2");
+check("a site that chose phone numbers keeps them", nagadOf(sitePlan("S1", pn, pa)).numbers.map((n) => n.id).join() === "W2");
+const s3 = nagadOf(sitePlan("S3", pn, pa));
+check("a site that ticked it shows it, and the line says no phone", s3.numbers.map((n) => n.id).join() === "P1" && planLine(s3).includes("01777777777 (no phone)"), planLine(s3));
+const upay = sitePlan("S9", pn, pa).find((e) => e.provider === "upay")!;
+check("a wallet type with only an unticked no-phone number is refused, and says why", upay.refused && upay.phonelessOnly && planLine(upay).includes("only numbers with no phone"), planLine(upay));
+check("phonelessNumbers lists switched-off ones too, bKash first", phonelessNumbers(pw).map((w) => w.id).join() === "P3,P1,P2");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

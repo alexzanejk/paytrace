@@ -66,7 +66,8 @@ export interface Order {
 /** The number a phone receives one provider's payments on, shown to customers on the pay page. */
 export interface DeviceWallet {
   id: string;
-  device_id: string;
+  /** null = a deposit number no phone reads (migration 135): shown only on the sites that tick it. */
+  device_id: string | null;
   provider: string;
   wallet_number: string;
   method: "send_money" | "cash_out";

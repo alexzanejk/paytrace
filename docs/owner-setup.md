@@ -943,3 +943,21 @@ same TrxID and amount paid into one of your agent wallets, PayTrace counts it as
 phone that holds that wallet, and the Telegram post for it gets its thumbs-up and shows on Payout. Still worth fixing on the
 phone itself: save the wallet in the app of the phone that receives its SMS, or move the SIM back.
 
+
+## A deposit number with no phone (2026-12-19)
+
+You can now show a number on a website even when no PayTrace phone holds it. Go to **Websites → Numbers by site**,
+scroll to **Numbers with no phone**, choose the wallet (bKash, Nagad, Rocket, Upay) and the way customers pay
+(Cash Out or Send Money), type the number and press **Add number**. It then appears in the table above with a yellow
+"No phone" mark. Tick it for the websites that should show it.
+
+- It shows **only** on the websites you tick it for. Adding it changes nothing until you tick it, and it never shows on
+  a site that has not ticked it (even a site with no ticks at all).
+- On a site that ticked it, it takes its turn with that site's other ticked numbers for the same wallet type.
+- Because no phone reads its SMS, a deposit to it is credited only when the **agent transaction list** shows that this
+  exact number received that TrxID and amount (so for now only bKash and Nagad agent numbers the list covers), or when
+  you credit it yourself on **Review**. A Rocket or Upay number with no phone is credited only by hand.
+- If one of your phones happens to receive that same payment's SMS, the deposit is held on Review rather than credited
+  automatically, so you can look first.
+- The switch next to each number turns it off everywhere. A number already on one of your phones cannot be added here:
+  use that phone's number instead.

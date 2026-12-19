@@ -61,8 +61,9 @@ export interface Coverage {
 /** What the pay page can and cannot hand out right now, from the approved phones' deposit numbers. */
 export function depositCoverage(wallets: DeviceWallet[], phones: { id: string; name: string; status: string }[]): Coverage {
   const approved = new Map(phones.filter((p) => p.status === "approved").map((p) => [p.id, p.name || "Unnamed phone"]));
-  const live = wallets.filter((w) => w.enabled && approved.has(w.device_id));
-  const invalid = live.filter((w) => !isBdNumber(w.wallet_number)).map((w) => ({ phone: approved.get(w.device_id)!, provider: w.provider, number: w.wallet_number }));
+  // A number with no phone (135) is shown only where ticked, so it does not count as covering a wallet here.
+  const live = wallets.filter((w) => w.enabled && w.device_id !== null && approved.has(w.device_id));
+  const invalid = live.filter((w) => !isBdNumber(w.wallet_number)).map((w) => ({ phone: approved.get(w.device_id as string)!, provider: w.provider, number: w.wallet_number }));
   const missing = COVERED_PROVIDERS.filter((p) => !live.some((w) => w.provider === p && isBdNumber(w.wallet_number)));
   return { missing: [...missing], invalid };
 }
