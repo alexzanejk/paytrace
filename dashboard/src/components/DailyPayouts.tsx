@@ -172,6 +172,7 @@ function PartnerDays({
   }
 
   const sorted = [...rows].sort((a, b) => b.day.localeCompare(a.day));
+  const payableDays = sorted.filter(payable).map((r) => r.day);
   return (
     <div className="space-y-3 border-t border-border pt-3">
       <p className="text-sm">
@@ -202,11 +203,20 @@ function PartnerDays({
       </ul>
       <EarlierPays pays={pays.filter((p) => p.device_id === partnerId && (p.status === "failed" || p.status === "cancelled")).slice(0, 5)} payDays={payDays} nameOf={nameOf} />
 
-      {ticked.size ? (
+      {sorted.length ? (
         <div className="space-y-3 rounded-lg border border-primary/40 p-3">
-          <p className="text-sm">
-            {ticked.size} day{ticked.size === 1 ? "" : "s"}: <b>{tk(due)}</b> due{carry > 0 ? ` + ${tk(carry)} carried` : ""}.
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm">
+              {ticked.size
+                ? <>{ticked.size} day{ticked.size === 1 ? "" : "s"} ticked: <b>{tk(due)}</b> due{carry > 0 ? ` + ${tk(carry)} carried` : ""}.</>
+                : <>Tick the days to pay above, or tick all of them at once.</>}
+            </p>
+            {payableDays.length ? (
+              ticked.size === payableDays.length
+                ? <Button size="sm" variant="outline" onClick={() => { setTicked(new Set()); setConfirming(false); }}>Untick all</Button>
+                : <Button size="sm" variant="outline" onClick={() => { setTicked(new Set(payableDays)); setConfirming(false); }}>Tick all due days ({payableDays.length})</Button>
+            ) : null}
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant={byHand ? "outline" : "default"} onClick={() => { setByHand(false); setConfirming(false); }}>Pay from a phone</Button>
             <Button size="sm" variant={byHand ? "default" : "outline"} onClick={() => { setByHand(true); setConfirming(false); }}>Mark paid by hand</Button>
