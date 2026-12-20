@@ -971,3 +971,8 @@ If two people post the same TrxID, the person who posted it FIRST gets it, even 
 That only happens while the transaction has not been paid out or queued for payout. Once it has, it stays with the person
 it was paid to, and the first poster's row shows "Posted first" so you can settle it between them yourself. Nothing is
 ever paid twice: one transaction can belong to only one person, and the database refuses a second one.
+
+## A screenshot the bot reads slightly wrong (2026-12-20)
+When bKash sends no SMS for a payment, PayTrace finds it in your agent transaction list. Now that also works when the
+bot misreads up to two letters of the screenshot, as long as the payment happened within 6 hours before the post and
+only one listed payment fits. The bot also no longer replies "payment not received" about money your agent list shows.
