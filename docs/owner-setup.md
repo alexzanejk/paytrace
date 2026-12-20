@@ -961,3 +961,13 @@ scroll to **Numbers with no phone**, choose the wallet (bKash, Nagad, Rocket, Up
   automatically, so you can look first.
 - The switch next to each number turns it off everywhere. A number already on one of your phones cannot be added here:
   use that phone's number instead.
+
+## One screenshot, several TrxIDs, and who gets a transaction (2026-12-20)
+When a screenshot shows two or more TrxIDs (a site's history page, for example), the bot now checks every one of them:
+each TrxID it recognises gets its own row on the Telegram page ("TrxID 2 of the same post"), and the post gets one
+reaction: 👍 if any of them matched.
+
+If two people post the same TrxID, the person who posted it FIRST gets it, even when the bot read the first post later.
+That only happens while the transaction has not been paid out or queued for payout. Once it has, it stays with the person
+it was paid to, and the first poster's row shows "Posted first" so you can settle it between them yourself. Nothing is
+ever paid twice: one transaction can belong to only one person, and the database refuses a second one.

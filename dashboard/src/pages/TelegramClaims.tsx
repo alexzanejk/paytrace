@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { dhakaTime } from "@/lib/dayMoney";
 import {
-  CONFLICT_WARN_WORDS, DM_WORDS, NOT_FOUND_DEFAULT_TEXT, NOT_FOUND_WORDS, OWNER_WORDS, REPLY_MODES, notFoundMark, notFoundWaitProblem, STATUS_ORDER, STATUS_WORDS, claimDetail, cleanTrx, connectState, dmById, dmState, inviteText, needsOwner, needsYou, ownerCommand, ownerState, paymentLine, periodRange, personLabel, reactionMark, statusCounts, taka,
+  CONFLICT_WARN_WORDS, DM_WORDS, NOT_FOUND_DEFAULT_TEXT, NOT_FOUND_WORDS, OWNER_WORDS, REPLY_MODES, notFoundMark, notFoundWaitProblem, STATUS_ORDER, STATUS_WORDS, claimDetail, cleanTrx, connectState, dmById, dmState, inviteText, needsOwner, needsYou, ownerCommand, ownerState, paymentLine, periodRange, personLabel, partLabel, reactionMark, statusCounts, taka,
   type Claim, type ClaimStatus, type ReplyMode, type TelegramChat, type TelegramSettings, type TelegramUserDm, type UserSummary,
 } from "@/lib/telegram";
 
@@ -273,6 +273,8 @@ function ClaimRow({ claim: c, busy, act }: { claim: Claim; busy: string | null; 
             <Badge tone={toneOf(c.status)} title={w.meaning}>{w.label}</Badge>
             {mark ? <span title={mark.title} aria-label={mark.emoji === "👍" ? "thumbs-up sent" : "thumbs-down sent"}>{mark.emoji}</span> : null}
             {nfm ? <Badge tone={nfm.tone} title={nfm.title}>{nfm.text}</Badge> : null}
+            {partLabel(c) ? <Badge tone="idle" title="The post showed several TrxIDs; each one is judged on its own row. The post gets one reaction.">{partLabel(c)}</Badge> : null}
+            {c.lost_first ? <Badge tone="warn" title="This person posted the TrxID first, but it had already been paid out, queued or given to the later poster, so it was not moved. No 👎 and no warning were sent to them.">Posted first</Badge> : null}
             <span className="font-medium">{personLabel(c)}</span>
             <span className="text-xs text-muted-foreground">id {c.tg_user_id} · {dhakaTime(c.sent_at)} · {c.kind === "photo" ? "photo" : "text"}</span>
           </div>

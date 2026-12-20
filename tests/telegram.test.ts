@@ -3,7 +3,7 @@ import { trxCandidates } from "../supabase/functions/telegram/candidates.ts";
 import { trxCandidates as workerCandidates } from "../ocr-worker/src/candidates.ts";
 import { conflictWarnText, ownerClaimText, replyFor, welcomeText } from "../supabase/functions/telegram/wording.ts";
 import {
-  CONFLICT_WARN_WORDS, DM_WORDS, NOT_FOUND_DEFAULT_TEXT, NOT_FOUND_WORDS, OWNER_WORDS, STATUS_ORDER, notFoundMark, notFoundWaitProblem, STATUS_WORDS, claimDetail, reactionMark, cleanTrx, connectState, dmById, dmState, inviteText, needsOwner, needsYou, ownerCommand, ownerState, paymentLine, periodRange, personLabel, statusCounts, userLabel,
+  CONFLICT_WARN_WORDS, DM_WORDS, NOT_FOUND_DEFAULT_TEXT, NOT_FOUND_WORDS, OWNER_WORDS, STATUS_ORDER, notFoundMark, notFoundWaitProblem, STATUS_WORDS, claimDetail, reactionMark, cleanTrx, connectState, dmById, dmState, inviteText, needsOwner, needsYou, ownerCommand, ownerState, partLabel, paymentLine, periodRange, personLabel, statusCounts, userLabel,
   type Claim,
 } from "../dashboard/src/lib/telegram.ts";
 
@@ -49,6 +49,10 @@ const claim = (over: Partial<Claim>): Claim => ({
   chat_id: -1, message_id: 1, sent_at: "2026-11-20T10:00:00Z", payment: pay, first_claim: null, ...over,
 });
 check("detail: conflict names the first poster", claimDetail(claim({ status: "conflict", first_claim: { id: "x", tg_user_id: 2, username: "bob", name: "Bob", sent_at: "" } })) === "first submitted by @bob");
+check("detail: a first poster who lost to a payout gets the note", claimDetail(claim({ status: "conflict", lost_first: true, note: "posted before @bob, but the transaction was already paid out to them", first_claim: { id: "x", tg_user_id: 2, username: "bob", name: "Bob", sent_at: "" } })) === "posted before @bob, but the transaction was already paid out to them");
+check("detail: lost first without a note still says why", claimDetail(claim({ status: "conflict", lost_first: true, first_claim: { id: "x", tg_user_id: 2, username: "bob", name: "Bob", sent_at: "" } })) === "posted first, but it was already paid out to @bob");
+check("part: the post itself has no part label", partLabel({ part: 0, parent_claim_id: null }) === null);
+check("part: the second TrxID of a post is labelled", partLabel({ part: 1, parent_claim_id: "p" }) === "TrxID 2 of the same post");
 check("detail: a new photo waits for the worker", claimDetail(claim({ status: "new", ocr_status: "pending" })) === "waiting for the OCR worker");
 check("detail: the note wins, else the read strings", claimDetail(claim({ status: "unmatched", note: "no TrxID in it" })) === "no TrxID in it" && claimDetail(claim({ note: null, candidates: ["A1B2C3D4"] })) === "read: A1B2C3D4");
 const some = [claim({}), claim({ status: "conflict" }), claim({ status: "unmatched", kind: "text", candidates: [] }), claim({ status: "held" }), claim({ status: "unmatched", kind: "photo", candidates: [] }), claim({ status: "unmatched", kind: "text", candidates: ["T2515F25A8"] }), claim({ status: "review" })];
