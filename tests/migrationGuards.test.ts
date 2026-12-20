@@ -54,6 +54,13 @@ const MUST_KEEP: Record<string, { line: string; why: string }[]> = {
   payout_refusal: [
     { line: "coalesce(p.payout_override, false) then", why: "the owner's not_ours override, scoped to that one reason (130)" },
   ],
+  tg_trx_near: [
+    { line: "from public.agent_entries e", why: "never 'payment not received' about money the agent list shows (137)" },
+  ],
+  agent_near_posts: [
+    { line: "having count(distinct h.transaction_id) = 1", why: "a two-character misread is matched only when exactly one listed TrxID fits (137)" },
+    { line: "between cl.sent_at - interval '6 hours' and cl.sent_at + interval '5 minutes'", why: "only a payment made shortly before the post (137)" },
+  ],
   agent_act: [
     { line: "e.agent_number = o.wallet_number", why: "an order on a number with no phone is credited only by an entry of that very number (135)" },
     { line: "agent_fold", why: "screenshot misreads matched to the agent list (133)" },
