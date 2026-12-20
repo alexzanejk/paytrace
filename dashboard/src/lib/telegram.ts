@@ -32,6 +32,9 @@ export interface Claim {
   nf_sent_at?: string | null;          // when it was sent
   nf_trx?: string | null;              // the TrxID it names
   nf_undone?: boolean;                 // the bot took the reply back (the post later meant a transaction)
+  part?: number;                       // migration 136: 0 = the post itself, 1, 2, ... = another TrxID shown in the same post
+  parent_claim_id?: string | null;     // for a part: the post's own row
+  lost_first?: boolean;                // posted first, but the transaction was already paid out / queued / given to the later poster
   chat_id: number;
   message_id: number;
   sent_at: string;
@@ -182,10 +185,16 @@ export function paymentLine(p: ClaimPayment | null): string {
   return `${walletName(p.provider)} ${taka(p.amount)} · TrxID ${p.trx_id}${p.phone ? ` · ${p.phone}` : ""}${p.paid_out ? " · already in a payout" : ""}`;
 }
 
+/** A post that showed several TrxIDs is kept as one row per TrxID: this labels the extra ones. */
+export function partLabel(c: Pick<Claim, "part" | "parent_claim_id">): string | null {
+  return c.parent_claim_id && c.part ? `TrxID ${c.part + 1} of the same post` : null;
+}
+
 /** What the row says under the status: the note, or what was read. */
 export function claimDetail(c: Claim): string {
   if (c.status === "duplicate" || c.status === "conflict") {
     const who = c.first_claim ? userLabel(c.first_claim) : "someone";
+    if (c.status === "conflict" && c.lost_first) return c.note || `posted first, but it was already paid out to ${who}`;
     return c.status === "duplicate" ? `same person, earlier message` : `first submitted by ${who}`;
   }
   if (c.status === "new") return c.kind === "photo" ? "waiting for the OCR worker" : "";

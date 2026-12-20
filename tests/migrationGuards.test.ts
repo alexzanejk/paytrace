@@ -31,9 +31,17 @@ const MUST_KEEP: Record<string, { line: string; why: string }[]> = {
   tg_claim_judge2: [
     { line: "perform public.payment_name_from_claim(c.id);", why: "the bot's @username on a matched transaction (114)" },
     { line: "update public.payment_names n set name = public.tg_person_name(c.tg_user_id)", why: "a changed name follows on the person's transactions (114)" },
-    { line: "react_kind = coalesce(v_kind, react_kind)", why: "👍 / 👎 by state (124)" },
+    { line: "else coalesce(v_kind, react_kind) end", why: "👍 / 👎 by state (124; a post with parts is left to tg_post_reaction since 136)" },
     { line: "nf_unsend_pending = case when nf_message_id is not null then true else nf_unsend_pending end", why: "the 'payment not received' reply is taken back once the post means a transaction (127)" },
-    { line: "react_pending = (nf_trx is not null and react_kind = 'down' and reacted_at is null)", why: "a pending 👎 of that reply survives a re-judge that still finds nothing (127)" },
+    { line: "else (nf_trx is not null and react_kind = 'down' and reacted_at is null) end", why: "a pending 👎 of that reply survives a re-judge that still finds nothing (127)" },
+    { line: "perform pg_advisory_xact_lock(hashtext('tg_pay:' || x::text));", why: "two judges of one transaction wait for each other (136)" },
+    { line: "or exists (select 1 from public.payout_plan_items pi where pi.payment_id = pay.id and pi.live) then", why: "first poster never takes a transaction already queued for payout (136)" },
+    { line: "if paid or coalesce(earlier.matched_how, '') = 'owner'", why: "first poster never takes a transaction already paid out or given by the owner (136)" },
+    { line: "cross join lateral public.tg_find_payment(array[w.t]) fp", why: "one post claims every TrxID it shows (136)" },
+    { line: "where fp.payment_id is not null and fp.how in ('exact', 'normalized')", why: "a part is never made from a one-character guess (136)" },
+  ],
+  payment_name_from_claim: [
+    { line: "c.status in ('matched', 'paid', 'held')", why: "the bot names a transaction only for the post that holds it (136)" },
   ],
   resolve_payout: [
     { line: "v_checking", why: "the owner may decide while the wallet check runs (125)" },
