@@ -976,3 +976,6 @@ ever paid twice: one transaction can belong to only one person, and the database
 When bKash sends no SMS for a payment, PayTrace finds it in your agent transaction list. Now that also works when the
 bot misreads up to two letters of the screenshot, as long as the payment happened within 6 hours before the post and
 only one listed payment fits. The bot also no longer replies "payment not received" about money your agent list shows.
+
+### Paying commission from a Rocket wallet (2026-12-24)
+Paying a partner's commission from a Rocket agent wallet used to stop with an error about "commission_pays_provider_check". That is fixed: Rocket (and Upay) wallets can now send commission like bKash and Nagad. Just press Pay again.
