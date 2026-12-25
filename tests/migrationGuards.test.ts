@@ -68,6 +68,10 @@ const MUST_KEEP: Record<string, { line: string; why: string }[]> = {
   gw_find_wallet_for_site: [
     { line: "not phoneless", why: "a number with no phone is never in the 'any main number' fallback (135)" },
   ],
+  tg_not_found_due: [
+    { line: "and not public.tg_wallet_moved(d.id, w->>'number', prov, r.sent_at, now())) then continue; end if;", why: "'not received' only once every agent wallet in use has caught up past the post (139)" },
+    { line: "if public.tg_trx_near(t) then continue; end if;", why: "silent near a real TrxID, the agent list included (127/137)" },
+  ],
   payout_refusal_manual: [
     { line: "coalesce(p.payout_override, false) then", why: "the owner's not_ours override, scoped to that one reason (130)" },
   ],

@@ -979,3 +979,6 @@ only one listed payment fits. The bot also no longer replies "payment not receiv
 
 ### Paying commission from a Rocket wallet (2026-12-24)
 Paying a partner's commission from a Rocket agent wallet used to stop with an error about "commission_pays_provider_check". That is fixed: Rocket (and Upay) wallets can now send commission like bKash and Nagad. Just press Pay again.
+
+### Why the bot sometimes answers a fake TrxID later (2026-12-25)
+The bot now says "payment not received" only after every agent wallet that is in use has shown a newer transaction than the post, by SMS or on your agent transaction list. Before this, a real payment into rubel's bKash wallet that came with no SMS, and reached the agent list late, got a wrong "not received" reply. The price: a real fake is now answered later, sometimes hours later, while one wallet is quiet or behind. Posts older than a day are never answered.
