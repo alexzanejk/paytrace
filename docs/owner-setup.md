@@ -990,3 +990,6 @@ Your agent transaction list is now the main record of what money really came in;
 - A Cash Out SMS on one of your agent wallets that the list never shows, even after the list has caught up past it, is held on Review as "not in the agent list", because it is likely a fake SMS. If the list shows it later, it is released by itself.
 
 Anything that already paid a website order or went into a payout is never undone; it is only reported. bKash and Nagad only: Rocket and Upay are not in the list.
+
+### Payout search by @username fixed (2026-12-26)
+Typing a person's @username in the Payout search now shows every one of their transactions in the dates you chose. Before, a busy person's search could leave some out (for example 6 of @Tumiamare's 10 on one day), while "By person" showed them all.
