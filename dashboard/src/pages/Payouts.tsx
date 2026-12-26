@@ -10,6 +10,7 @@ import { rangeBounds, rangeLabel, periodRange } from "@/lib/period";
 import {
   payoutWord, UNSURE_HELP, CHECKING_HELP, canDecide, isChecking, SENT_WARNING, NOT_SENT_WARNING, MOST_TICKS, droppedLine, settleTicks, tickedRows, toggleShown, checkNumbers, groupDigits, liveItemsByPayment, parsePct, parseSendAmount, keepPctFor, payoutLine, payoutRefusal, recentNumbers, tickableRefusal, HELD_REFUSAL,
   parseFee, sendMethod, sendProblem, senderOptions, splitPayout, ROCKET_NOTE, METHOD_WORDS, type PayoutItemRow, type PayoutRow,
+  PAYOUT_SHOWN_OR,
 } from "@/lib/payouts";
 import { nudgePhone } from "@/lib/wake";
 import { useQuery } from "@/hooks/useQuery";
@@ -105,6 +106,7 @@ export function Payouts() {
         .eq("source", "app")
         .in("txn_type", PAYABLE_TYPES)
         .or(periodOr)
+        .or(PAYOUT_SHOWN_OR)
         .order("received_at", { ascending: false })
         .limit(wide ? WIDE_LIMIT : limit);
       if (device !== ALL) q = q.eq("device_id", device);
@@ -114,6 +116,7 @@ export function Payouts() {
         .not("name", "is", null)
         .eq("payments.source", "app").in("payments.txn_type", PAYABLE_TYPES)
         .or(periodOr, { referencedTable: "payments" })
+        .or(PAYOUT_SHOWN_OR, { referencedTable: "payments" })
         .limit(2000);
       if (device !== ALL) pq = pq.eq("payments.device_id", device);
       if (provider !== ALL) pq = pq.eq("payments.provider", provider);
@@ -131,6 +134,7 @@ export function Payouts() {
             .eq("source", "app")
             .in("txn_type", PAYABLE_TYPES)
             .or(periodOr)
+        .or(PAYOUT_SHOWN_OR)
             .ilike("payment_names.name", `%${nameTerm}%`)
             .order("received_at", { ascending: false })
             .limit(wide ? WIDE_LIMIT : limit) as unknown as typeof q;

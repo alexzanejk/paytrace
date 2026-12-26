@@ -235,5 +235,14 @@ check("a hand record names the transaction it paid on",
   check("the checking help says the answer ends the check", CHECKING_HELP.includes("ends the check"));
 }
 
+// The Payout page lists no ignored transaction except a cash-out filed as another wallet's (2026-12-26: a Nagad
+// "Cash In Received" showed there).
+{
+  const { PAYOUT_SHOWN_OR } = await import("../dashboard/src/lib/payouts.ts");
+  check("ignored rows are hidden except a not_ours cash-out", PAYOUT_SHOWN_OR === "status.neq.ignored,and(txn_type.eq.cash_out,review_reason.eq.not_ours)");
+  const page = readFileSync("dashboard/src/pages/Payouts.tsx", "utf8");
+  check("every Payout list query applies the filter", (page.match(/\.or\(PAYOUT_SHOWN_OR/g) ?? []).length === 3);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

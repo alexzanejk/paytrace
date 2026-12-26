@@ -993,3 +993,6 @@ Anything that already paid a website order or went into a payout is never undone
 
 ### Payout search by @username fixed (2026-12-26)
 Typing a person's @username in the Payout search now shows every one of their transactions in the dates you chose. Before, a busy person's search could leave some out (for example 6 of @Tumiamare's 10 on one day), while "By person" showed them all.
+
+### Nagad "Cash In Received" no longer shows on the Payout page (2026-12-26)
+When an agent cashes money in to a personal Nagad account, Nagad sends "Cash In Received". PayTrace used to read that as a customer's Send Money, so it showed on the Payout page (never payable, because it was marked ignored). It is now read as a cash-in, the old ones were corrected, and the Payout page no longer lists ignored transactions at all, except a cash-out filed as "not this phone's wallet", which you can still allow by hand. Three old ones from 1 November that had been counted as money received now wait on Review: look at them and press Ignore if they were your own transfers.

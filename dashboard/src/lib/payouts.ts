@@ -425,3 +425,8 @@ export function recentNumbers(payouts: PayoutRow[], limit = 6): string[] {
 /** Said before the owner settles a payment the phone could not vouch for. Both answers are final, so both ask first. */
 export const SENT_WARNING = "Only say this after you saw it in the wallet. It will show as Paid and is never sent again.";
 export const NOT_SENT_WARNING = "Only say this after checking the wallet. The money becomes payable again, so a wrong answer pays it twice.";
+
+/** Which transactions the Payout page lists at all (a PostgREST "or" filter): everything that is not ignored, plus an
+ *  ignored CASH OUT filed as another wallet's ("not_ours"), which the owner may allow for payout by hand (migration 130).
+ *  Every other ignored row (our own transfers, cash-ins, B2B) can never be paid, so it is not shown. */
+export const PAYOUT_SHOWN_OR = "status.neq.ignored,and(txn_type.eq.cash_out,review_reason.eq.not_ours)";
