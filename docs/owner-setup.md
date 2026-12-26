@@ -982,3 +982,11 @@ Paying a partner's commission from a Rocket agent wallet used to stop with an er
 
 ### Why the bot sometimes answers a fake TrxID later (2026-12-25)
 The bot now says "payment not received" only after every agent wallet that is in use has shown a newer transaction than the post, by SMS or on your agent transaction list. Before this, a real payment into rubel's bKash wallet that came with no SMS, and reached the agent list late, got a wrong "not received" reply. The price: a real fake is now answered later, sometimes hours later, while one wallet is quiet or behind. Posts older than a day are never answered.
+
+### The agent transaction list now decides (2026-12-26)
+Your agent transaction list is now the main record of what money really came in; the SMS only comes second. A payment still counts the moment its SMS arrives, because the list is sometimes hours late. When the list arrives, it corrects the SMS:
+- A real customer Cash Out that the SMS read as something else (Send Money, or "not this phone's wallet") becomes a counted Cash Out.
+- A "received" SMS that the list shows only as money going OUT of your agent wallet (your own cash-in, a B2B, a commission line) is set aside and no longer counted. It shows as "own transfer".
+- A Cash Out SMS on one of your agent wallets that the list never shows, even after the list has caught up past it, is held on Review as "not in the agent list", because it is likely a fake SMS. If the list shows it later, it is released by itself.
+
+Anything that already paid a website order or went into a payout is never undone; it is only reported. bKash and Nagad only: Rocket and Upay are not in the list.
