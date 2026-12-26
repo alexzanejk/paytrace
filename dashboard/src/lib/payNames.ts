@@ -46,3 +46,20 @@ export function namesAmong(names: Map<string, PaymentName>, ids: string[]): stri
 export function safeNameTerm(q: string): string {
   return q.replace(/[^A-Za-z0-9_.@\- ]/g, "").trim().slice(0, 40);
 }
+
+/** Rows of the TrxID/number search and of the name search, once each, newest first; the joined name is taken off. */
+export function mergeRows<T extends { id: string; received_at: string }>(a: T[], b: T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const r of [...a, ...b]) {
+    if (byId.has(r.id)) continue;
+    const { payment_names: _joined, ...rest } = r as T & { payment_names?: unknown };
+    byId.set(r.id, rest as T);
+  }
+  return [...byId.values()].sort((x, y) => (x.received_at < y.received_at ? 1 : x.received_at > y.received_at ? -1 : 0));
+}
+
+/** How many rows the two searches both returned (so the count is not doubled). */
+export function overlap(a: { id: string }[] | null | undefined, b: { id: string }[] | null | undefined): number {
+  const ids = new Set((a ?? []).map((r) => r.id));
+  return (b ?? []).filter((r) => ids.has(r.id)).length;
+}

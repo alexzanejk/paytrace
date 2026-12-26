@@ -32,7 +32,7 @@ import { CommandWhy } from "@/components/CommandWhy";
 import { DefaultShare, ExtraPayoutForm, ExtraPayoutList, PaidTwiceCard } from "@/components/PayoutExtras";
 import { PayoutName } from "@/components/PayoutName";
 import { PayoutOverride } from "@/components/PayoutOverride";
-import { nameOf as nameOf2, namesAmong, namesById, safeNameTerm, type PaymentName } from "@/lib/payNames";
+import { mergeRows, nameOf as nameOf2, namesAmong, namesById, overlap, safeNameTerm, type PaymentName } from "@/lib/payNames";
 import { plannedByPayment, type PayoutPlan } from "@/lib/payoutPlans";
 import { NO_NAME, WIDE_LIMIT, capLine, groupByPerson, groupLine, peopleFrom, personOption, rowsOfPerson } from "@/lib/payoutPeople";
 
@@ -117,17 +117,32 @@ export function Payouts() {
         .limit(2000);
       if (device !== ALL) pq = pq.eq("payments.device_id", device);
       if (provider !== ALL) pq = pq.eq("payments.provider", provider);
+      // A name typed in the box is looked up INSIDE the same dates, phone and wallet (a second query joined on the
+      // name), never as "any 200 transactions with that name": a busy person has hundreds over all time, and an
+      // unordered 200 of them left most of the chosen day out.
+      let nq: typeof q | null = null;
       if (term) {
-        // A name typed in the box: the transactions named so (at most 200) join the TrxID / number match.
+        q = q.or(`trx_id.ilike.%${term}%,counterparty.ilike.%${term}%`);
         const nameTerm = safeName(search);
-        const named = nameTerm.length >= 2
-          ? (must(await sb.from("payment_names").select("payment_id").ilike("name", `%${nameTerm}%`).limit(200)) as { payment_id: string }[]).map((r) => r.payment_id)
-          : [];
-        q = q.or(`trx_id.ilike.%${term}%,counterparty.ilike.%${term}%${named.length ? `,id.in.(${named.join(",")})` : ""}`);
+        if (nameTerm.length >= 2) {
+          nq = sb
+            .from("payments")
+            .select("*, payment_names!inner(name)", { count: "exact" })
+            .eq("source", "app")
+            .in("txn_type", PAYABLE_TYPES)
+            .or(periodOr)
+            .ilike("payment_names.name", `%${nameTerm}%`)
+            .order("received_at", { ascending: false })
+            .limit(wide ? WIDE_LIMIT : limit) as unknown as typeof q;
+          if (device !== ALL) nq = nq.eq("device_id", device);
+          if (provider !== ALL) nq = nq.eq("provider", provider);
+        }
       }
-      const res = await q;
+      const [res, nres] = await Promise.all([q, nq ?? Promise.resolve(null)]);
       if (res.error) throw new Error(res.error.message);
-      const rows = (res.data ?? []) as Payment[];
+      if (nres?.error) throw new Error(nres.error.message);
+      const rows = mergeRows((res.data ?? []) as Payment[], (nres?.data ?? []) as Payment[]);
+      const matchCount = nres ? Math.max(rows.length, (res.count ?? 0) + (nres.count ?? 0) - overlap(res.data, nres.data)) : res.count ?? 0;
       const periodNames = must(await pq) as PaymentName[];
       const onList = new Set(rows.map((r) => r.id));
       // Ticked rows that are not on this list are read again, so a tick is never paid on stale information.
@@ -146,7 +161,7 @@ export function Payouts() {
       // Transactions already queued for a person from the Telegram page (step 4) wait there; they are not offered here.
       const plans = must(await sb.from("payout_plans").select("id,label,payment_ids,status,device_id,created_at").eq("status", "queued").limit(200)) as PayoutPlan[];
       return {
-        rows, picked, asked, total: res.count ?? 0, items, names, periodNames, plans, payouts: [...recent, ...older], extras,
+        rows, picked, asked, total: matchCount, items, names, periodNames, plans, payouts: [...recent, ...older], extras,
         keepPct: Number(settings[0]?.keep_pct ?? 20), sendFee: Number(settings[0]?.send_money_fee ?? 10),
       };
     },
