@@ -135,6 +135,13 @@ check("unknown b2b layout is never read as customer money", parseSms("B2B: Somet
 
 // ---- Layouts that used to fail to parse (real samples from the owner's phones, 2026-10-17 to 2026-11-04). Each is money
 // moving on the agent's own side; none may ever be read as a customer payment. ----
+const nagadCashInRcvd = "Cash In Received.\nAmount: Tk 45000.00\nUddokta: 01732533847\nTxnID: 76JFD1IX\nBalance: 49363.53\n25/12/2026 13:45";
+{
+  const r = parseSms(nagadCashInRcvd, "nagad");
+  const d = r.kind === "parsed" ? r.data : null;
+  check("nagad Cash In Received is an incoming cash-in, NOT send money", d?.txnType === "transfer_in" && d?.flowKind === "cash_in", r);
+  check("nagad Cash In Received keeps amount, TxnID and the agent", d?.amount === 45000 && d?.trxId === "76JFD1IX" && d?.counterparty === "01732533847" && d?.balance === 49363.53, d);
+}
 const nagadB2BIn = "B2B Received. \nAmount: Tk 5000.00\nSender: 013****7088\nTrxID: 769BQCVS\nBal: Tk 5015.94\n04/11/2026 13:52";
 p = parsed(nagadB2BIn, "nagad");
 check("nagad B2B Received parsed", !!p, parseSms(nagadB2BIn, "nagad"));

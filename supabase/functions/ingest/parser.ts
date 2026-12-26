@@ -192,6 +192,10 @@ function parseNagad(text: string): ParseResult {
   // a customer's Send Money (real samples 2026-11-04: 17 of them in 14 days, each one a hole in the balance chain).
   if (/^B2B\s+Received/i.test(header)) { txnType = "transfer_in"; flow = "b2b"; }
   else if (/^Cash\s*In\s+Successful/i.test(header)) { txnType = "transfer_out"; flow = "cash_in"; }
+  // A personal account RECEIVING a cash-in from an agent ("Cash In Received. / Amount: Tk 45000.00 / Uddokta: 01... /
+  // TxnID: ..."; real sample 2026-12-26). Not a customer's Send Money: until then it fell to the generic "received"
+  // test below and showed on the Payout page (36 of them since 1 Nov). Held like bKash's cash-in received.
+  else if (/^Cash\s*In\s+Received/i.test(header)) { txnType = "transfer_in"; flow = "cash_in"; }
   // A personal account's own Send Money ("Money Sent." header; layout from general knowledge, not yet a real sample).
   else if (/^Money\s+Sent/i.test(header)) { txnType = "transfer_out"; flow = "send_money"; }
   else if (/cash\s*out/i.test(header)) txnType = "cash_out";
@@ -214,8 +218,8 @@ function parseNagad(text: string): ParseResult {
       fee: num(pick(text, new RegExp(`^\\s*Fee\\s*:\\s*Tk\\.?\\s*${NUM}`, "im"))) ?? 0,
       commission: num(pick(text, new RegExp(`^\\s*Comm(?:ission)?\\s*:\\s*Tk\\.?\\s*${NUM}`, "im"))) ?? 0,
       // "Balance:" in customer receipts, "Bal:" in the B2B Received message.
-      balance: num(pick(text, new RegExp(`^\\s*Bal(?:ance)?\\s*:\\s*Tk\\.?\\s*${NUM}`, "im"))),
-      counterparty: pick(text, /^\s*(?:Customer|Sender|From|Receiver|To)\s*:\s*([\dXx*+\-]+)/im),
+      balance: num(pick(text, new RegExp(`^\\s*Bal(?:ance)?\\s*:\\s*(?:Tk\\.?\\s*)?${NUM}`, "im"))),
+      counterparty: pick(text, /^\s*(?:Customer|Sender|From|Receiver|To|Uddokta)\s*:\s*([\dXx*+\-]+)/im),
       occurredAt: parseDate(text),
       confidence: "exact",
       ...(flow ? { flowKind: flow } : {}),
