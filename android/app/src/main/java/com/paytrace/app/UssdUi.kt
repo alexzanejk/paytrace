@@ -204,6 +204,18 @@ fun UssdCard(settings: AppSettings, tick: Int) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // The straight-to-SIM call (SimCall, 2026-12-26): tried first on every dialer-way run, switched off by itself after
+            // two runs in a row where it brought no wallet menu. Shown so the owner can see which way is used, and try again.
+            var simCallFails by remember { mutableStateOf(settings.ussdSimCallFails) }
+            Text(
+                if (SimCall.enabled(simCallFails)) "Dialing: straight to the SIM first (no dialer screen, no SIM question), the dialer as the backup."
+                else "Dialing straight to the SIM did not open the wallet's menu on this phone, so PayTrace uses the dialer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!SimCall.enabled(simCallFails)) {
+                TextButton(onClick = { settings.ussdSimCallFails = 0; simCallFails = 0 }) { Text("Try dialing straight to the SIM again") }
+            }
 
 
             // "Let the dashboard check the balance" and "Let the dashboard send money from this phone" are NOT here any more

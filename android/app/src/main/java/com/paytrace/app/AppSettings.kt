@@ -371,6 +371,12 @@ class AppSettings(ctx: Context) {
     fun personalAppOf(provider: String): Int = p.getInt("personal_app_$provider", 0).let { if (it in 1..2) it else 0 }
     fun setPersonalAppOf(provider: String, n: Int) { p.edit().putInt("personal_app_$provider", if (n in 1..2) n else 0).apply() }
 
+    /** How many dialer-way runs in a row found that the straight-to-SIM call (SimCall) brought no wallet menu. At
+     *  [SimCall.GIVE_UP_AFTER] the phone stops trying it; Settings can set it back to 0. */
+    var ussdSimCallFails: Int
+        get() = p.getInt("ussd_sim_call_fails", 0)
+        set(v) { p.edit().putInt("ussd_sim_call_fails", v).apply() }
+
     /** How many runs in a row the direct way failed on this phone (see UssdDirectHealth). Reset whenever it works. */
     var ussdDirectFails: Int
         get() = p.getInt("ussd_direct_fails", 0)

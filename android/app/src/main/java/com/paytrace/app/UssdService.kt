@@ -297,6 +297,9 @@ object UssdSession {
     private var systemBacks = 0
     private var systemBackAt = 0L
     private var startedAt = 0L
+    // The code was placed straight to the SIM (SimCall): there is no dialer and no Call button to press.
+    private var direct = false
+    private var chooserSeen = false
     private var unknownSig = ""
     private var unknownSince = 0L
     private var lastText = ""
@@ -305,12 +308,15 @@ object UssdSession {
 
     @Synchronized fun active(): Boolean = flow != null
 
-    @Synchronized fun start(slot: Int, flow: BalanceFlow, timeoutMs: Long, dialer: String?, earlier: String, onFinish: (UssdOutcome) -> Unit) {
+    @Synchronized fun start(slot: Int, flow: BalanceFlow, timeoutMs: Long, dialer: String?, earlier: String, direct: Boolean = false, onFinish: (UssdOutcome) -> Unit) {
         this.slot = slot
         this.flow = flow
         this.onFinish = onFinish
         this.dialerPackage = dialer
-        this.phase = 0
+        this.direct = direct
+        this.chooserSeen = false
+        // Placed straight to the SIM: the call is already under way, nothing to press in a dialer.
+        this.phase = if (direct) 1 else 0
         this.seenUssd = false
         this.lastSig = ""
         this.lastActionAt = 0L
@@ -379,9 +385,28 @@ object UssdSession {
         } catch (e: Exception) {
             noteOnce("err" + e.javaClass.simpleName, "problem: " + e.javaClass.simpleName)
         }
+        if (direct && !seenUssd && !chooserSeen && since > SimCall.WAIT_MS) {
+            // The straight-to-SIM call brought no wallet menu. Nothing was typed: hang up and let the dialer way run.
+            note("no wallet menu came from the direct call")
+            service?.let { endCallOnScreen(it) }
+            finish(UssdOutcome(false, null, "direct_no_menu"))
+            return
+        }
         if (phase == 0 && !dialerSeen && since > DIALER_BLOCKED_MS) {
             note("the dialer never came on screen" + (if (ScreenWake.miui()) "; Xiaomi's pop-up permission is " + ScreenWake.popupWord(service) else ""))
             finish(UssdOutcome(false, null, "dialer_blocked"))
+        }
+    }
+
+    /** Ends an ordinary call PayTrace placed by mistake, by its own End button, else Back. */
+    private fun endCallOnScreen(svc: AccessibilityService) {
+        try {
+            val w = readScreen(svc)
+            val end = w?.buttons?.firstOrNull { UssdLabels.isEndCall(it.text?.toString(), it.viewIdResourceName) }
+                ?: w?.buttons?.firstOrNull { UssdLabels.isEndCall(it.contentDescription?.toString(), it.viewIdResourceName) }
+            if (end != null && clickUp(end)) note("call ended") else svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        } catch (e: Exception) {
+            // Best effort.
         }
     }
 
@@ -498,6 +523,7 @@ object UssdSession {
         }
         // "Choose SIM for this call": tap the SIM picked in settings.
         if (chooser) {
+            chooserSeen = true
             simTries++
             // Written down once, so a chooser PayTrace cannot work out can be read afterwards (no long numbers).
             noteOnce("chooser", "SIM question: " + UssdRedact.snippet(w.text))
@@ -901,6 +927,8 @@ object UssdRunner {
         slotOverride: Int? = null,
         /** How long the whole run may take. */
         runMs: Long = RUN_MS,
+        /** Try the straight-to-SIM call first (SimCall). False on the fall-back pass, which is the dialer way as before. */
+        direct: Boolean = true,
     ) {
         fun fail(e: String) = onFinish(UssdOutcome(false, null, e, trace = earlier))
         if (!UssdSetup.accessibilityOn(app)) return fail("no_accessibility")
@@ -915,7 +943,7 @@ object UssdRunner {
                 UssdSession.note("phone asleep or on the lock screen: waking it")
                 ScreenWake.wakeUp(UssdSession.launchContext() ?: app)
                 Handler(Looper.getMainLooper()).postDelayed({
-                    viaDialer(app, provider, n, earlier, onFinish, s, pin, special, retryable, woke = true, slotOverride = slotOverride, runMs = runMs)
+                    viaDialer(app, provider, n, earlier, onFinish, s, pin, special, retryable, woke = true, slotOverride = slotOverride, runMs = runMs, direct = direct)
                 }, ScreenWake.WAKE_MS)
                 return
             }
@@ -928,7 +956,21 @@ object UssdRunner {
         val dialer = try { (app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage } catch (e: Exception) { null }
         val head = if (n > 1) earlier + "\n-- second try --" else earlier
         val flow = special?.invoke() ?: UssdProviders.flow(provider) { pin }
-        UssdSession.start(slotOverride ?: s.ussdSlotOf(provider), flow, runMs, dialer, head) { outcome ->
+        val slot = slotOverride ?: s.ussdSlotOf(provider)
+        // The straight-to-SIM call, when this phone has not given up on it and its account for that SIM can be named.
+        val call = if (direct && SimCall.enabled(s.ussdSimCallFails)) SimCall.intent(app, code, slot) else null
+        UssdSession.start(slot, flow, runMs, dialer, head, direct = call != null) { outcome ->
+            if (call != null) {
+                s.ussdSimCallFails = SimCall.failsAfter(s.ussdSimCallFails, outcome.error, outcome.ok)
+                // No menu came, or it became an ordinary call: nothing was typed, so the dialer way runs as before.
+                if (SimCall.shouldFallBack(outcome.error, outcome.ok, outcome.pinSent)) {
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        viaDialer(app, provider, n, outcome.trace + "\n-- now the dialer way --", onFinish, s, pin, special, retryable,
+                            slotOverride = slotOverride, runMs = runMs, direct = false)
+                    }, SWITCH_PAUSE_MS)
+                    return@start
+                }
+            }
             // A cash-in is NEVER tried again by itself: it moves money, and a second run could send it twice.
             if (retryable && UssdRetry.shouldRetry(outcome.error, outcome.ok, outcome.pinSent, n)) {
                 Handler(Looper.getMainLooper()).postDelayed({
@@ -940,7 +982,7 @@ object UssdRunner {
                 onFinish(outcome)
             }
         }
-        UssdSession.note("start, dialer way, " + UssdProviders.label(provider) + ", try " + n + (if (dialer != null) ", dialer " + dialer else ""))
+        UssdSession.note("start, " + (if (call != null) "direct call to SIM " + (slot + 1) else "dialer way") + ", " + UssdProviders.label(provider) + ", try " + n + (if (call == null && dialer != null) ", dialer " + dialer else ""))
         try {
             // The phone's screen may be off: wake it so the menu can be shown.
             val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -951,6 +993,22 @@ object UssdRunner {
         val opener = UssdSession.launchContext() ?: app
         // Nothing may sit over the menu: the notification shade and system pop-ups are closed first (TaskGuard).
         TaskGuard.clearScreen(opener)
+        if (call != null) {
+            // Placed straight to the SIM: no dialer screen, no SIM question. Through the wake window when the phone was asleep.
+            if (woke) {
+                UssdSession.note("placing the call through the wake window")
+                ScreenWake.wakeUp(opener, call)
+            } else {
+                try {
+                    opener.startActivity(call)
+                    UssdSession.note("direct call placed")
+                } catch (e: Exception) {
+                    UssdSession.note("the direct call could not be placed: " + e.javaClass.simpleName)
+                    UssdSession.abort("direct_no_menu")
+                }
+            }
+            return
+        }
         // NOT withSim: naming the SIM on the dialer turns the menu code into an ordinary call on the owner's phones
         // (video 2026-11-02: the dialer holds "*247#", the call goes out as "*247*", the hash gone, and no menu ever opens).
         val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(code))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
