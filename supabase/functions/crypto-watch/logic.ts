@@ -5,7 +5,7 @@ export const BEP20_USDT = "0x55d398326f99059fF775485246999027B3197955";
 export const TRC20_USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 /** keccak256("Transfer(address,address,uint256)") */
 export const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-/** A transfer is trusted once this many blocks sit on top of it (about 45 seconds on BNB Smart Chain). */
+/** A transfer is trusted once this many blocks sit on top of it (about 7 seconds at the chain's 0.45 s blocks, measured 2026-12-27). */
 export const BEP20_CONFIRMATIONS = 15;
 
 /** The receiving address as an event topic: 0x + 24 zeros + the 20 address bytes. */
@@ -93,6 +93,16 @@ export function parseTronItem(item: TronItem): Transfer | null {
     block: null,
     timeMs: item.block_timestamp,
   };
+}
+
+/** The next block window to read: from just after the cursor (or a short look back on the first run) up to `maxRange` blocks, never
+ *  past the last confirmed block. null = nothing new yet. The chain makes about 133 blocks a minute (0.45 s blocks), so one window of
+ *  500 is under 4 minutes of chain: the watcher reads window after window until it reaches the newest block (2026-12-27: with one
+ *  window per run it fell further behind on every idle 10-minute run, until the free servers refused the old ranges). */
+export function nextWindow(cursor: number | null, safe: number, maxRange: number, firstLookBack: number): [number, number] | null {
+  const from = cursor === null ? safe - firstLookBack : cursor + 1;
+  if (from > safe) return null;
+  return [from, Math.min(safe, from + maxRange - 1)];
 }
 
 /** Splits a block range in two, for nodes that refuse a range with "limit exceeded". */

@@ -1,5 +1,5 @@
 import {
-  addressTopic, BEP20_USDT, formatUnits, parseEvmLog, parseTronItem, splitRange, TRANSFER_TOPIC, TRC20_USDT,
+  addressTopic, BEP20_USDT, formatUnits, nextWindow, parseEvmLog, parseTronItem, splitRange, TRANSFER_TOPIC, TRC20_USDT,
 } from "../supabase/functions/crypto-watch/logic.ts";
 
 let pass = 0, fail = 0;
@@ -63,6 +63,22 @@ check("the contract constants are the real USDT contracts", BEP20_USDT.toLowerCa
 const halves = splitRange(100, 199)!;
 check("a range is split into two that together cover it exactly", halves[0][0] === 100 && halves[1][1] === 199 && halves[0][1] + 1 === halves[1][0], halves);
 check("a single block cannot be split", splitRange(5, 5) === null);
+
+// ---- the watcher must keep up with the chain (0.45 s blocks: about 1,330 between two idle 10-minute runs) ----
+{
+  // Walk an idle 10-minute gap the way watchBep20 does: window after window until nothing is left.
+  let at: number | null = 1_000;
+  const safe = 1_000 + 1_330;
+  const seen: number[] = [];
+  for (let w = nextWindow(at, safe, 500, 400); w; w = nextWindow(at, safe, 500, 400)) {
+    for (let b = w[0]; b <= w[1]; b++) seen.push(b);
+    at = w[1];
+  }
+  check("one run reads the whole idle gap, every block once, in order", at === safe && seen.length === 1_330 && seen.every((b, i) => b === 1_001 + i));
+}
+check("no window when the cursor is at the newest confirmed block", nextWindow(500, 500, 500, 400) === null);
+check("a window never passes the newest confirmed block", JSON.stringify(nextWindow(490, 500, 500, 400)) === "[491,500]");
+check("a new address looks back a few minutes", JSON.stringify(nextWindow(null, 10_000, 500, 400)) === "[9600,10000]");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -5,14 +5,20 @@
 // (your own node address, tried first). Without them the free public servers are used.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import {
-  addressTopic, BEP20_CONFIRMATIONS, BEP20_USDT, parseEvmLog, parseTronItem, splitRange, TRANSFER_TOPIC, TRC20_USDT, type Transfer,
+  addressTopic, BEP20_CONFIRMATIONS, BEP20_USDT, nextWindow, parseEvmLog, parseTronItem, splitRange, TRANSFER_TOPIC, TRC20_USDT, type Transfer,
 } from "./logic.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const TRONGRID_KEY = Deno.env.get("TRONGRID_API_KEY") ?? "";
-const BSC_NODES = [Deno.env.get("BSC_RPC_URL") ?? "", "https://bsc-rpc.publicnode.com", "https://bsc-dataseed.binance.org"].filter((u) => /^https:\/\//.test(u));
-const MAX_RANGE = 500; // blocks per look (about 25 minutes of chain)
-const FIRST_LOOK_BACK = 100; // blocks (about 5 minutes) when an address is scanned for the first time
+// Free public nodes, tried in order. publicnode answers 500-block searches; drpc (100 blocks) and 1rpc (50 blocks) take over through the
+// range halving below when publicnode is busy; Binance's own dataseed refuses address searches but still gives the latest block.
+const BSC_NODES = [
+  Deno.env.get("BSC_RPC_URL") ?? "", "https://bsc-rpc.publicnode.com", "https://bsc.drpc.org", "https://1rpc.io/bnb", "https://bsc-dataseed.binance.org",
+].filter((u) => /^https:\/\//.test(u));
+const MAX_RANGE = 500; // blocks per window (under 4 minutes of chain at 0.45 s blocks)
+const FIRST_LOOK_BACK = 400; // blocks (about 3 minutes) when an address is scanned for the first time
+const BUDGET_MS = 45_000; // windows are read one after another until caught up, or until this much time has gone
+const RETRY_PAUSE_MS = 3_000; // a refused window is asked once more after this pause before it counts as a problem
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -22,7 +28,7 @@ async function rpc(method: string, params: unknown[]): Promise<{ result?: unknow
     try {
       const res = await fetch(url, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(8_000),
       });
       const j = await res.json();
       if (j?.error) { last = { error: j.error }; continue; } // a node that refuses (limit exceeded): try the next one
@@ -80,30 +86,41 @@ async function tellWebsites() {
 }
 
 async function watchBep20(address: string, cursor: number | null): Promise<void> {
+  const started = Date.now();
   const head = hexToNumber((await rpc("eth_blockNumber", [])).result);
   if (head === null) return await report("bep20", "could not read the latest block");
   const safe = head - BEP20_CONFIRMATIONS;
-  const from = cursor === null ? safe - FIRST_LOOK_BACK : cursor + 1;
-  if (from > safe) return await report("bep20", null);
-  const to = Math.min(safe, from + MAX_RANGE - 1);
-  const logs = await evmLogs(address, from, to);
-  if (logs === null) return await report("bep20", "the blockchain server refused the request");
-  const blockTimes = new Map<number, number>();
-  for (const raw of logs) {
-    const t = parseEvmLog(raw as Parameters<typeof parseEvmLog>[0]);
-    if (!t) continue;
-    let timeMs = t.timeMs;
-    if (timeMs === null && t.block !== null) {
-      if (!blockTimes.has(t.block)) {
-        const b = await rpc("eth_getBlockByNumber", ["0x" + t.block.toString(16), false]);
-        const ts = hexToNumber((b.result as { timestamp?: string } | undefined)?.timestamp);
-        blockTimes.set(t.block, ts === null ? Date.now() : ts * 1000);
-      }
-      timeMs = blockTimes.get(t.block) ?? Date.now();
+  let at = cursor;
+  // Window after window until the newest confirmed block, so an idle 10-minute gap (about 1,330 blocks) is always caught up.
+  while (Date.now() - started < BUDGET_MS) {
+    const w = nextWindow(at, safe, MAX_RANGE, FIRST_LOOK_BACK);
+    if (!w) break;
+    const [from, to] = w;
+    let logs = await evmLogs(address, from, to);
+    if (logs === null) {
+      await new Promise((r) => setTimeout(r, RETRY_PAUSE_MS));
+      logs = await evmLogs(address, from, to);
     }
-    await ingest("bep20", { ...t, timeMs }, Date.now());
+    // The position stays where it was, so nothing is skipped: the next run asks for the same blocks again.
+    if (logs === null) return await report("bep20", "the blockchain server refused the request");
+    const blockTimes = new Map<number, number>();
+    for (const raw of logs) {
+      const t = parseEvmLog(raw as Parameters<typeof parseEvmLog>[0]);
+      if (!t) continue;
+      let timeMs = t.timeMs;
+      if (timeMs === null && t.block !== null) {
+        if (!blockTimes.has(t.block)) {
+          const b = await rpc("eth_getBlockByNumber", ["0x" + t.block.toString(16), false]);
+          const ts = hexToNumber((b.result as { timestamp?: string } | undefined)?.timestamp);
+          blockTimes.set(t.block, ts === null ? Date.now() : ts * 1000);
+        }
+        timeMs = blockTimes.get(t.block) ?? Date.now();
+      }
+      await ingest("bep20", { ...t, timeMs }, Date.now());
+    }
+    await db.rpc("crypto_set_cursor", { p_chain: "bep20", p_value: to });
+    at = to;
   }
-  await db.rpc("crypto_set_cursor", { p_chain: "bep20", p_value: to });
   await report("bep20", null);
 }
 
