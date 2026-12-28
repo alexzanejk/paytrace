@@ -1002,3 +1002,11 @@ From the next app build, every wallet menu task (balance check, statement, Cash 
 
 ### USDT BEP20: "the blockchain server refused the request" (2026-12-27)
 BNB Smart Chain now makes a new block about every half second. When no USDT order was open, PayTrace checked the chain only every 10 minutes and read just a few minutes of it each time, so it slowly fell behind. After weeks it was so far behind that the free blockchain servers refused to answer, and that refusal is the red line you saw. Now each check keeps reading until it reaches the newest block, asks a second time before it reports a problem, and can use two more free servers. Nothing is ever skipped: a check that fails starts again from the same place. If the red line comes back and stays for more than a few minutes, tell Claude.
+
+### Screenshots of 27 December not on Payout (2026-12-28)
+From 3:20 PM on 27 December the agent transaction list could not be saved: one page of it listed the same transaction twice, and
+PayTrace refused that whole page every minute, so nothing new arrived from the list for any wallet. The same evening rubel's phone
+received no bKash SMS for 01704241450. So the real screenshots of that evening had nothing to match. The fix keeps only the newest
+copy of a transaction that appears twice; once it is live, the missed transactions arrive within minutes and the bot matches the
+waiting screenshots by itself (thumbs-up, name, Payout). Still check rubel's phone: it is offline, and its bKash messages did not
+arrive on it.
