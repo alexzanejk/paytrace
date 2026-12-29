@@ -1010,3 +1010,10 @@ received no bKash SMS for 01704241450. So the real screenshots of that evening h
 copy of a transaction that appears twice; once it is live, the missed transactions arrive within minutes and the bot matches the
 waiting screenshots by itself (thumbs-up, name, Payout). Still check rubel's phone: it is offline, and its bKash messages did not
 arrive on it.
+
+### The agent list counts a payment even when no phone holds the number (2026-12-29)
+A payment that the agent transaction list shows as a Cash Out into one of your agent numbers now counts, even if no approved
+phone holds that number and the SMS landed on a phone where that wallet is not set up. It shows on Transactions and Payout as
+"Unknown phone", and a screenshot posted for it gets the bot's 👍 and the person's name. Phones are still useful: their SMS
+is the backup when the list is late, and partners see their commission in the app. Rocket and Upay are not in the list, so
+for those the phone's SMS is still the only source.
