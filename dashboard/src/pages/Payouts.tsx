@@ -35,6 +35,7 @@ import { PayoutName } from "@/components/PayoutName";
 import { PayoutOverride } from "@/components/PayoutOverride";
 import { mergeRows, nameOf as nameOf2, namesAmong, namesById, overlap, safeNameTerm, type PaymentName } from "@/lib/payNames";
 import { plannedByPayment, type PayoutPlan } from "@/lib/payoutPlans";
+import { NO_AGENT, agentOptions, arrivedLine, readAgentKey, type AgentNumberRow } from "@/lib/agentNumbers";
 import { NO_NAME, WIDE_LIMIT, capLine, groupByPerson, groupLine, peopleFrom, personOption, rowsOfPerson } from "@/lib/payoutPeople";
 
 /** Only money RECEIVED can be paid out (the database's payout_refusal says the same). */
@@ -71,6 +72,8 @@ export function Payouts() {
   const [period, setPeriod] = useState<PeriodState>(() => initialPeriod());
   const [device, setDevice] = useState(ALL);
   const [provider, setProvider] = useState(ALL);
+  // Which agent number the money arrived at (owner 2026-12-30): "provider|number", NO_AGENT, or ALL.
+  const [agent, setAgent] = useState(ALL);
   const [show, setShow] = useState<Show>("open");
   const [sort, setSortState] = useState<Sort>(() => readSort());
   const setSort = (s: Sort) => { keepSort(s); setSortState(s); };
@@ -90,19 +93,20 @@ export function Payouts() {
     const id = setTimeout(() => setTerm(safeSearch(search)), 300);
     return () => clearTimeout(id);
   }, [search]);
-  useEffect(() => { setLimit(PAGE); setPerson(ALL); }, [device, provider, period, term]);
+  useEffect(() => { setLimit(PAGE); setPerson(ALL); }, [device, provider, agent, period, term]);
 
   const range = periodRange(period.id, period.custom);
   const { startIso, endIso } = rangeBounds(range);
   // A correct by-person order, or one person's own list, needs the whole period at once, not the newest page.
-  const wide = sort === "person" || person !== ALL;
+  const wide = sort === "person" || person !== ALL || agent !== ALL;
+  const agentPick = agent === ALL ? null : agent === NO_AGENT ? "none" : readAgentKey(agent);
   const periodOr = `and(occurred_at.gte.${startIso},occurred_at.lt.${endIso}),and(occurred_at.is.null,received_at.gte.${startIso},received_at.lt.${endIso})`;
 
   const { data, error, loading, refresh: reload } = useQuery(
     async () => {
       let q = sb
         .from("payments")
-        .select("*", { count: "exact" })
+        .select("*, agent_number", { count: "exact" })
         .eq("source", "app")
         .in("txn_type", PAYABLE_TYPES)
         .or(periodOr)
@@ -111,6 +115,8 @@ export function Payouts() {
         .limit(wide ? WIDE_LIMIT : limit);
       if (device !== ALL) q = q.eq("device_id", device);
       if (provider !== ALL) q = q.eq("provider", provider);
+      if (agentPick === "none") q = q.is("agent_number", null);
+      else if (agentPick) q = q.eq("provider", agentPick.provider).eq("agent_number", agentPick.number);
       // Who has transactions in this period, for the "All people" filter: every name of the period, whatever the page.
       let pq = sb.from("payment_names").select("payment_id,name,source,tg_user_id,payments!inner(id)")
         .not("name", "is", null)
@@ -130,7 +136,7 @@ export function Payouts() {
         if (nameTerm.length >= 2) {
           nq = sb
             .from("payments")
-            .select("*, payment_names!inner(name)", { count: "exact" })
+            .select("*, agent_number, payment_names!inner(name)", { count: "exact" })
             .eq("source", "app")
             .in("txn_type", PAYABLE_TYPES)
             .or(periodOr)
@@ -140,6 +146,8 @@ export function Payouts() {
             .limit(wide ? WIDE_LIMIT : limit) as unknown as typeof q;
           if (device !== ALL) nq = nq.eq("device_id", device);
           if (provider !== ALL) nq = nq.eq("provider", provider);
+          if (agentPick === "none") nq = nq.is("agent_number", null);
+          else if (agentPick) nq = nq.eq("provider", agentPick.provider).eq("agent_number", agentPick.number);
         }
       }
       const [res, nres] = await Promise.all([q, nq ?? Promise.resolve(null)]);
@@ -151,7 +159,7 @@ export function Payouts() {
       const onList = new Set(rows.map((r) => r.id));
       // Ticked rows that are not on this list are read again, so a tick is never paid on stale information.
       const asked = [...ticked].filter((id) => !onList.has(id));
-      const picked = (await inChunks(asked, (part) => sb.from("payments").select("*").in("id", part))) as Payment[];
+      const picked = (await inChunks(asked, (part) => sb.from("payments").select("*, agent_number").in("id", part))) as Payment[];
       const ids = [...onList, ...picked.map((r) => r.id)];
       const items = (await inChunks(ids, (part) => sb.from("payout_items").select("payout_id,payment_id,amount,live").in("payment_id", part))) as PayoutItemRow[];
       // Who each transaction is paid to: the bot's name or the owner's (migration 114).
@@ -169,7 +177,7 @@ export function Payouts() {
         keepPct: Number(settings[0]?.keep_pct ?? 20), sendFee: Number(settings[0]?.send_money_fee ?? 10),
       };
     },
-    [device, provider, startIso, endIso, term, safeName(search), limit, wide, [...ticked].join(",")],
+    [device, provider, agent, startIso, endIso, term, safeName(search), limit, wide, [...ticked].join(",")],
     { refreshMs: 10000 },
   );
 
@@ -179,7 +187,12 @@ export function Payouts() {
   const names = useMemo(() => namesById(data?.names ?? []), [data]);
   const planned = useMemo(() => plannedByPayment(data?.plans ?? []), [data]);
   const taken = useMemo(() => new Set(liveOf.keys()), [liveOf]);
-  const people = useMemo(() => peopleFrom(data?.periodNames ?? [], data?.total ?? 0), [data]);
+  // With an agent number chosen, the people list is worked out from that number's own transactions (all loaded at once).
+  const people = useMemo(() => {
+    if (agent === ALL) return peopleFrom(data?.periodNames ?? [], data?.total ?? 0);
+    const ids = new Set((data?.rows ?? []).map((r) => r.id));
+    return peopleFrom((data?.names ?? []).filter((n) => ids.has(n.payment_id) && n.name), ids.size);
+  }, [data, agent]);
   const ofPerson = person === ALL ? rows : rowsOfPerson(rows, names, person);
   const shown = ofPerson.filter((p) => (show === "all" ? true : show === "paid" ? taken.has(p.id) : !taken.has(p.id)));
   const groups = useMemo(() => (sort === "person" ? groupByPerson(shown, names) : []), [sort, shown, names]);
@@ -234,6 +247,8 @@ export function Payouts() {
   const tickable = shown.filter((r) => tickableRefusal(payoutRefusal(r, taken)) && !planned.has(r.id));
   const allTicked = tickable.length > 0 && tickable.every((r) => ticked.has(r.id));
 
+  const agentList = useQuery(async () => must(await sb.rpc("payout_agent_numbers")) as AgentNumberRow[], [], { refreshMs: 300000 });
+  const agentChoices = useMemo(() => agentOptions(agentList.data ?? []), [agentList.data]);
   const phoneOptions = devices.list.filter((d) => d.status === "approved").map((d) => ({ value: d.id, label: devices.nameOf(d.id) }));
 
   /** One transaction row: the same markup in the newest-first list and inside a person's group. */
@@ -268,6 +283,7 @@ export function Payouts() {
           </button>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <DeviceChip id={p.device_id} name={devices.nameOf(p.device_id)} />
+              <span className={p.agent_number ? "font-mono text-foreground" : "text-status-warn"} title="The agent number the money arrived at">{arrivedLine(p.agent_number)}</span>
               <span>{when(p.occurred_at ?? p.received_at)}</span>
               <PayoutName paymentId={p.id} name={names.get(p.id)} onChanged={reload} />
               {planned.has(p.id) ? <Badge tone="idle">Queued for {planned.get(p.id)}</Badge> : null}
@@ -337,6 +353,7 @@ export function Payouts() {
         <PeriodPicker value={period} onChange={setPeriod} />
         <FilterSelect label="All phones" value={device} onChange={setDevice} options={phoneOptions} className="w-[calc(50%-0.25rem)] sm:w-48" />
         <FilterSelect label="All gateways" value={provider} onChange={setProvider} options={PROVIDERS.map((p) => ({ value: p, label: PROVIDER_LABEL[p] }))} />
+        <FilterSelect label="All agent numbers" value={agent} onChange={setAgent} options={agentChoices} className="w-full sm:w-72" />
         <div className="flex rounded-lg border border-input p-0.5 text-sm" role="group" aria-label="Which transactions">
           {(["open", "paid", "all"] as const).map((s) => (
             <button

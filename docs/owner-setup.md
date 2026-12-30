@@ -1017,3 +1017,9 @@ phone holds that number and the SMS landed on a phone where that wallet is not s
 "Unknown phone", and a screenshot posted for it gets the bot's 👍 and the person's name. Phones are still useful: their SMS
 is the backup when the list is late, and partners see their commission in the app. Rocket and Upay are not in the list, so
 for those the phone's SMS is still the only source.
+
+### The agent number on the Payout page (2026-12-30)
+Every transaction on the Payout page now shows the agent number the money arrived at ("to 01704241450"), and the filter
+"All agent numbers" shows only one number's transactions. The number comes from the agent transaction list; when the list
+does not have the payment (Rocket, Upay), it comes from the wallet set up in the phone app that received the SMS, so keep
+each phone's wallet numbers right in the app. "Agent number not known" lists the few PayTrace could not place.

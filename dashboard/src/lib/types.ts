@@ -36,6 +36,8 @@ export interface Payment {
   device_id: string | null;
   /** Which SIM the SMS arrived on: 0 = SIM 1, 1 = SIM 2, null = the app did not say (older build). */
   sim_slot?: number | null;
+  /** The agent number the money arrived at (computed by the database, migration 144; selected on the Payout page only). */
+  agent_number?: string | null;
   /** Owner override for payout eligibility on a payment ignored as "not one of this phone's wallets"
    *  (migration 130). Changes nothing else about the payment. */
   payout_override?: boolean;
