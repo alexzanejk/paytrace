@@ -1023,3 +1023,13 @@ Every transaction on the Payout page now shows the agent number the money arrive
 "All agent numbers" shows only one number's transactions. The number comes from the agent transaction list; when the list
 does not have the payment (Rocket, Upay), it comes from the wallet set up in the phone app that received the SMS, so keep
 each phone's wallet numbers right in the app. "Agent number not known" lists the few PayTrace could not place.
+
+## "withdraw success" posts in the Telegram group (2027-01-01)
+
+When someone in the group posts a site's withdrawal screenshot (it shows "Ref: WD-…") and writes "withdraw success"
+(or "successful", or "সফল") with it, the bot asks Admin Hub to approve that withdrawal on the site. Admin Hub approves it
+only if it is still Pending, exactly as if you pressed Approve. When it is done (or was already approved), the post gets a 👍.
+
+- A screenshot posted with no words, or with other words, does nothing.
+- Anyone in the group can do this. A post with a made-up cash-out charge still gets its withdrawal approved.
+- Nothing else changes: deposits, the 👍 for payments, Payout and the charge checks work as before.
